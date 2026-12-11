@@ -25,7 +25,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .coding{margin-top:8px}.coding summary{font-size:10.5px;color:var(--teal);cursor:pointer;font-weight:800}
 .coding .formula{margin-top:6px;font-size:10.5px}
 .scatter{width:100%;display:block}
-.calib svg{width:150px;display:block}
+.cf-calib{display:grid;grid-template-columns:1fr 150px;gap:10px;align-items:start}.cf-table{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:2px}.cf-table th,.cf-table td{padding:3px 5px;border-bottom:1px solid #e5ddc9;text-align:left}.cf-table th{font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}.cf-table .num{text-align:right;font-variant-numeric:tabular-nums}.calib svg{width:150px;display:block}
 .calib-title{font-size:9.5px;font-weight:850;text-transform:uppercase;letter-spacing:.07em;color:var(--teal);margin-bottom:3px}
 .cost-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}.cost-strip div{background:#f1ead8;border-radius:9px;padding:6px 8px;text-align:center}.cost-strip span{display:block;font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800}.cost-strip b{font-size:13px;font-variant-numeric:tabular-nums}
 .board-tools{display:flex;flex-direction:column;align-items:flex-end;gap:7px}

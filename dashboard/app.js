@@ -624,6 +624,41 @@ function scatterHtml(row, coefMap) {
   </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value.</p>`;
 }
 
+
+function counterfactualHtml(row, vc, oc, oSum) {
+  const f = row.formula.features;
+  const cap = row.formula.cap_ceiling_usd;
+  const clamp01 = (x) => Math.max(0.02, Math.min(0.98, x));
+  const clampGrowth = (x) => Math.max(-0.8, Math.min(1.2, x));
+  const sig = (x) => 1 / (1 + Math.exp(-x));
+  const outcome = (ltv, growth, ageSqrt) => {
+    const ltv2 = ltv * ltv / 4;
+    const dv = vc.ltv * (ltv - f.ltv) + vc.ltv2 * (ltv2 - f.ltv2);
+    const dOdds = oc.ltv * (ltv - f.ltv) + oc.growth * (growth - f.growth) + oc.ageSqrt * (ageSqrt - f.ageSqrt);
+    const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
+    const odds = clamp01(sig(oSum + dOdds));
+    return launch * odds;
+  };
+  const rowsOut = [];
+  const baseLtv = f.ltv;
+  const add = (label, value) => {
+    const ratio = value / row.implied_value_usd;
+    rowsOut.push(`<tr><td>${esc(label)}</td><td class="num">${fmt.money(value)}</td><td class="num ${ratio >= 1 ? 'delta-up' : 'delta-down'}">×${ratio.toFixed(2)}</td></tr>`);
+  };
+  const tvlLtv = (tvl) => Math.log10(Math.max(1, tvl)) - 7;
+  add('TVL halves', outcome(tvlLtv(row.tvl_usd / 2), f.growth, f.ageSqrt));
+  add('TVL doubles', outcome(tvlLtv(row.tvl_usd * 2), f.growth, f.ageSqrt));
+  if (row.change_7d != null) {
+    add('7d growth 20pp lower', outcome(baseLtv, clampGrowth(f.growth - 0.2), f.ageSqrt));
+    add('7d growth 20pp higher', outcome(baseLtv, clampGrowth(f.growth + 0.2), f.ageSqrt));
+  }
+  if (row.formula.age_days != null) {
+    const older = Math.sqrt((row.formula.age_days + 365) / 365);
+    add('one more year with no token', outcome(baseLtv, f.growth, older));
+  }
+  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed.</p></div>`;
+}
+
 /** Tiny predicted-vs-realized calibration plot from out-of-fold odds bins. */
 function calibHtml() {
   const bins = R.evidence.odds.calibration.bins;
@@ -677,7 +712,7 @@ odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
 coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
-    <div class="detail-section"><h4>value model on the comparable court</h4>${scatterHtml(row, vc)}${calibHtml()}</div>
+    <div class="detail-section"><h4>value model on the comparable court</h4>${scatterHtml(row, vc)}<div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
