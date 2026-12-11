@@ -131,13 +131,13 @@ ${topRows}
 
 ## Farm economics
 
-The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share, a 75% TVL participation assumption and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and time. A row is FARM only if the break-even drop share is at most 5% and the scenario earns at least $25/hour; MARGINAL is at most 8% break-even with nonnegative net. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
+The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share, a 75% TVL participation assumption and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and time. A row is FARM only if the break-even drop share is at most 5% and the scenario earns at least $80/hour; MARGINAL is at most 8% break-even with nonnegative net. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
 
 ## Judge note
 
 The screenshots and this source are generated from the same \`data.js\`/board. If a number here and a number in the page ever disagree, treat that as a bug in the entry. The intended reading order is: accounting strip, term tournaments, board, then any row's detail panel.
 `;
-writeFileSync(join(outDir, 'dashboard', 'evidence.md'), evidence);
+writeFileSync(join(outDir, 'dashboard', '00-evidence.md'), evidence);
 
 writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, { text_max_bytes: 65536 }));
 console.log(JSON.stringify({ rows: board.length, watchlist: radar.accounting.rankedWatchlist, out: outDir, value10: ev.value.metrics.tenfold, oddsBrier: ev.odds.metrics.tenfoldBrier }));
