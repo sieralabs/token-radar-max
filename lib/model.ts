@@ -680,7 +680,8 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
   const gas = `$${econ.chainGas.toFixed(2)}`;
   return [
     `Verify ${row.p.name}'s official app and contract links from its DefiLlama page and the protocol's own official channels before funding anything; never sign unsolicited links or approve unknown spender contracts. Cost: $0, inside the setup budget below.`,
-    `Create or choose a fresh wallet on ${econ.chain}; fund it with the ${pos} reference position plus about ${gas} for each transaction. Time: ${profile.setupMinutes} minutes once; expected gas budget about $${econ.fees.toFixed(2)} over the plan.`,
+    `Create or choose a fresh wallet on ${econ.chain}, record the seed phrase offline, and use it only for this farm so exposure stays isolated. Time: inside the ${profile.setupMinutes}-minute setup budget; cost $0.`,
+    `Fund the wallet with the ${pos} reference position plus a small gas buffer of about ${gas} per transaction. Expected gas budget over the whole plan: about $${econ.fees.toFixed(2)}.`,
     `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use the full reference position, never dust, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Cap leverage and position risk so a normal market move cannot liquidate the account; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
