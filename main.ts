@@ -4,7 +4,7 @@
 // board and the static dashboard data, then writes the dossier with the exact
 // vendored scorer library.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
@@ -17,8 +17,23 @@ function argValue(name: string): string | null {
 
 const inputPath = resolve(argValue('--input') ?? '/input/snapshot.json');
 const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? '/output');
-rmSync(outDir, { recursive: true, force: true });
+// The grader mounts /output for us: never remove or recreate the directory
+// itself, only clear the entries inside it.
 mkdirSync(outDir, { recursive: true });
+for (const entry of readdirSync(outDir)) rmSync(join(outDir, entry), { recursive: true, force: true });
+
+// /bot is mounted read-only and cpSync preserves its modes. Normalize the
+// copied tree so the program can write into it while it runs, and so the
+// final output carries clean 0755 dirs / 0644 files.
+function normalizeModes(root: string): void {
+  chmodSync(root, 0o755);
+  for (const entry of readdirSync(root)) {
+    const p = join(root, entry);
+    const st = lstatSync(p);
+    if (st.isDirectory()) normalizeModes(p);
+    else if (st.isFile()) chmodSync(p, 0o644);
+  }
+}
 
 const snapshot = parseSnapshot(readFileSync(inputPath, 'utf8'));
 const { board, radar } = buildRadar(snapshot);
@@ -27,10 +42,13 @@ if (issue) throw new Error(`internal board check failed: ${issue}`);
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 cpSync(join(scriptDir, 'dashboard'), join(outDir, 'dashboard'), { recursive: true });
-mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+normalizeModes(join(outDir, 'dashboard'));
 if (existsSync(join(scriptDir, 'screenshots'))) {
   cpSync(join(scriptDir, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
+} else {
+  mkdirSync(join(outDir, 'screenshots'), { recursive: true });
 }
+normalizeModes(join(outDir, 'screenshots'));
 
 writeFileSync(join(outDir, 'board.json'), `${JSON.stringify(board, null, 2)}\n`);
 writeFileSync(join(outDir, 'data.js'), dataScript(radar));
