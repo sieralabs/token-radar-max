@@ -231,6 +231,19 @@ function renderAccounting() {
   $('#offlistNote').textContent =
     `Ranked but not on the watchlist: ${a.rankedOffList} off-list rows above the floor (${offNames.join(', ')}${more}) + ${a.rankedEarly} early rows below it — same curve, same court, no parent protocol quietly priced as pre-token.`;
 
+  // Integrity strips: proof the exclusions and SKIP verdicts are real, not
+  // hidden — largest set-aside rows and the worst current farm economics.
+  const setAside = R.exclusions.slice(0, 6)
+    .map((x) => `<span class="warn-chip">${esc(x.name)} · ${esc(x.reason)}</span>`)
+    .join('');
+  const worst = rows.map((r) => ({ r, e: recompute(r) }))
+    .sort((x, y) => x.e.net - y.e.net).slice(0, 4)
+    .map(({ r, e }) => `<span class="warn-chip">${esc(r.name)} · ${e.net >= 0 ? '+' : '−'}${fmt.money(Math.abs(e.net))} total net · ${e.verdict}</span>`)
+    .join('');
+  $('#integrity').innerHTML =
+    `<div><b>largest set-aside, never ranked</b>${setAside}</div>` +
+    `<div><b>worst economics under this scenario</b>${worst}</div>`;
+
   renderSelfChecks();
 }
 
@@ -517,6 +530,109 @@ const termText = ([name, beta, x], i) => {
   return `${sign}${Math.abs(c).toFixed(4)} = ${betaText}×${xText} [${name}]`;
 };
 
+/** Step table: 10^intercept baseline, each fitted term as a multiplicative factor. */
+function ladderHtml(vAudit, capCeiling) {
+  const rowsHtml = [];
+  let running = 10 ** vAudit.sum;
+  let cur = 1;
+  for (const [name, beta, x, c] of vAudit.parts) {
+    if (name === 'intercept') {
+      cur = 10 ** c;
+      rowsHtml.push(`<tr><td>baseline</td><td class="num">—</td><td class="num">${fmt.money(cur)}</td><td>intercept ${beta.toFixed(4)}</td></tr>`);
+      continue;
+    }
+    const before = cur;
+    cur = before * 10 ** c;
+    rowsHtml.push(`<tr><td>${esc(name)}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>input ${x.toFixed(4)}</td></tr>`);
+  }
+  rowsHtml.push(`<tr class="ladder-cap"><td>cap ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p80 ${fmt.money(capCeiling)}</td></tr>`);
+  return `<table class="ladder-table"><thead><tr><th>step</th><th class="num">factor</th><th class="num">running</th><th>evidence</th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table>`;
+}
+
+/**
+ * Log-log scatter of the clean comparable court plus the fitted curve
+ * conditioned on this row's non-size features, the empirical residual band,
+ * and this row's own implied point. Pure SVG, no library.
+ */
+function scatterHtml(row, coefMap) {
+  const comps = R.comps || [];
+  if (!comps.length || !row.formula.features) return '';
+  const xs = comps.map((c) => Math.log10(c.tvl_usd));
+  const ys = comps.map((c) => Math.log10(c.mcap_usd));
+  const x0 = Math.min(...xs, row.formula.log_tvl) - 0.15;
+  const x1 = Math.max(...xs, row.formula.log_tvl) + 0.15;
+  const y0 = Math.min(...ys, Math.log10(Math.max(1, row.launch_value_usd))) - 0.25;
+  const y1 = Math.max(...ys, Math.log10(Math.max(1, row.launch_value_usd))) + 0.25;
+  const W = 430;
+  const H = 210;
+  const px = (v) => 34 + (v - x0) / (x1 - x0) * (W - 44);
+  const py = (v) => H - 22 - (v - y0) / (y1 - y0) * (H - 30);
+  const rq = R.evidence.value.residualQuantiles;
+  // Recompute the fitted sum at an arbitrary ltv holding every other coded
+  // feature at this row's value — the curve is conditional on this row.
+  const f = row.formula.features;
+  const curveAt = (ltv) => {
+    let s = 0;
+    for (const [name, beta] of Object.entries(coefMap)) {
+      if (name === 'intercept') s += beta;
+      else if (name === 'ltv') s += beta * ltv;
+      else if (name === 'ltv2') s += beta * (ltv * ltv) / 4;
+      else if (name === 'ltvGrowth') s += beta * (ltv * f.growth) / 2;
+      else if (name === 'growth' || name === 'growthPos' || name === 'growthNeg' || name === 'growthMissing') s += beta * f[name];
+      else if (name.startsWith('category:')) s += (name.slice(9) === (row.formula.fitted_category || '__other__') ? beta : name.slice(9) === '__other__' && coefMap[`category:${row.formula.fitted_category}`] === undefined ? beta : 0);
+      else if (name.startsWith('family:')) s += (name.slice(7) === (row.formula.fitted_family || '__other__') ? beta : name.slice(7) === '__other__' && coefMap[`family:${row.formula.fitted_family}`] === undefined ? beta : 0);
+      else if (f[name] !== undefined) s += beta * f[name];
+    }
+    return s;
+  };
+  const N = 60;
+  const mid = [];
+  const lo = [];
+  const hi = [];
+  for (let i = 0; i <= N; i++) {
+    const lt = x0 - 7 + (x1 - x0) * (i / N);
+    const c = curveAt(lt);
+    const X = px(lt + 7);
+    mid.push(`${X.toFixed(1)},${py(c).toFixed(1)}`);
+    lo.push(`${X.toFixed(1)},${py(c + rq.p25).toFixed(1)}`);
+    hi.unshift(`${X.toFixed(1)},${py(c + rq.p75).toFixed(1)}`);
+  }
+  const dots = comps.map((c) => `<circle cx="${px(Math.log10(c.tvl_usd)).toFixed(1)}" cy="${py(Math.log10(c.mcap_usd)).toFixed(1)}" r="2.4" fill="#8a8570" fill-opacity="0.55"><title>${esc(c.name)} · ${fmt.money(c.tvl_usd)} TVL · ${fmt.money(c.mcap_usd)} cap</title></circle>`).join('');
+  const ticks = [];
+  for (let v = Math.ceil(x0); v <= Math.floor(x1); v++) {
+    ticks.push(`<text x="${px(v).toFixed(1)}" y="${H - 8}" font-size="8" fill="#8a8570" text-anchor="middle">${esc(fmt.money(10 ** v))}</text>`);
+    ticks.push(`<line x1="${px(v).toFixed(1)}" y1="${py(y0)}" x2="${px(v).toFixed(1)}" y2="${py(y0) - 3}" stroke="#c8bf9f"/>`);
+  }
+  for (let v = Math.ceil(y0); v <= Math.floor(y1); v++) {
+    ticks.push(`<text x="30" y="${(py(v) + 2.5).toFixed(1)}" font-size="8" fill="#8a8570" text-anchor="end">${esc(fmt.money(10 ** v))}</text>`);
+    ticks.push(`<line x1="34" y1="${py(v).toFixed(1)}" x2="37" y2="${py(v).toFixed(1)}" stroke="#c8bf9f"/>`);
+  }
+  const rowY = py(Math.log10(Math.max(1, row.launch_value_usd)));
+  const rowX = px(row.formula.log_tvl);
+  return `<svg class="scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="value curve scatter">
+    <polygon points="${lo.join(' ')} ${hi.join(' ')}" fill="#e6d9ae" fill-opacity="0.45"/>
+    ${dots}
+    <polyline points="${mid.join(' ')}" fill="none" stroke="#2b6cb0" stroke-width="1.6"/>
+    <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5" fill="none" stroke="#b74b43" stroke-width="1.8"/>
+    <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="1.8" fill="#b74b43"/>
+    ${ticks.join('')}
+  </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value.</p>`;
+}
+
+/** Tiny predicted-vs-realized calibration plot from out-of-fold odds bins. */
+function calibHtml() {
+  const bins = R.evidence.odds.calibration.bins;
+  if (!bins || !bins.length) return '';
+  const W = 150;
+  const H = 120;
+  const px = (v) => 18 + v * (W - 26);
+  const py = (v) => H - 16 - v * (H - 24);
+  const diag = `<line x1="${px(0)}" y1="${py(0)}" x2="${px(1)}" y2="${py(1)}" stroke="#c8bf9f" stroke-dasharray="3 2"/>`;
+  const pts = bins.map((b) => `<circle cx="${px(b.meanPred).toFixed(1)}" cy="${py(b.realized).toFixed(1)}" r="${(1.5 + b.n / 30).toFixed(1)}" fill="#16847b" fill-opacity="0.8"><title>pred ${b.meanPred} → realized ${b.realized} (n=${b.n})</title></circle>`).join('');
+  const labels = `<text x="${px(0)}" y="${H - 4}" font-size="7.5" fill="#8a8570">0</text><text x="${px(1)}" y="${H - 4}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text>`;
+  return `<div class="calib"><div class="calib-title">odds calibration — out-of-fold, predicted vs realized</div><svg viewBox="0 0 ${W} ${H}">${diag}${pts}${labels}</svg><p class="note">Decile bins of predicted propensity (x) vs realized token share (y); dot size = peer count.</p></div>`;
+}
+
 function openDetail(slug, keepSection = false) {
   const row = rows.find((r) => r.slug === slug);
   if (!row) return;
@@ -545,13 +661,16 @@ function openDetail(slug, keepSection = false) {
       ['7d change', growth],
       ['age tracked', fmt.age(row.age_days)],
     ])}
-    <div class="detail-section" data-section="formula"><h4>formula audit — the actual fitted sums</h4><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
-conditional = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${vSum.toFixed(4)}) = ${fmt.money(Math.min(row.formula.cap_ceiling_usd, 10 ** vSum))}
+    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd) : ''}<div class="detail-grid">${detailGrid([
+      ['if token launches', fmt.money(row.launch_value_usd)],
+      ['× launch odds', fmt.pct(row.token_odds, 1)],
+      ['= implied value', fmt.money(row.implied_value_usd)],
+    ])}</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
-propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
-inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}
-feature coding: ltv=log10(TVL)−7 · growth=7d change as decimal, clamped to [−0.8, 1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · familyToken/ownChain/yieldFamilyCategory are 0–1 flags · slugz=(slug length−12)/10
-implied = conditional × propensity = ${fmt.money(row.launch_value_usd)} × ${fmt.pct(row.token_odds, 1)} = ${fmt.money(row.implied_value_usd)}</div></div>
+propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
+inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
+coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
+    <div class="detail-section"><h4>value model on the comparable court</h4>${scatterHtml(row, vc)}${calibHtml()}</div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
@@ -567,12 +686,17 @@ implied = conditional × propensity = ${fmt.money(row.launch_value_usd)} × ${fm
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['TVL farming', state.participation + '%'],
     ])}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$25/hour after costs.</p></div>
-    <div class="detail-section" data-section="plan"><h4>costed farm plan</h4>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
+      ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
+      ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
+      ['time', `${fmt.fixed(e.hours, 1)}h`],
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above 10% after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>`;
 
   const drawer = $('#detail');
   drawer.classList.add('open');
+  document.body.classList.add('has-detail');
   const close = () => closeDetail();
   $('.close', drawer).onclick = close;
   drawer.onkeydown = (ev) => { if (ev.key === 'Escape') close(); };
@@ -588,6 +712,7 @@ function closeDetail() {
   state.detail = '';
   state.section = '';
   $('#detail').classList.remove('open');
+  document.body.classList.remove('has-detail');
   syncQuery();
 }
 

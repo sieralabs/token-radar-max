@@ -741,6 +741,30 @@ export function buildRadar(snapshot: Snapshot) {
   const oddsSel = selectOddsModel(peerRows, peerOutcome);
   const oddsFit = { beta: fitOddsOn(peerRows, peerOutcome, oddsSel.columns, 28) };
 
+  // Out-of-fold calibration for the odds model: every peer's prediction comes
+  // from a fit that never saw it, then binned so predicted propensity can be
+  // compared with realized token share honestly.
+  const oofOdds = new Array<number>(peerRows.length).fill(0.5);
+  for (const held of folds(peerRows.length, 10, 1142026, peerOutcome)) {
+    const train = complementIndices(peerRows.length, held);
+    const beta = fitOddsOn(pick(peerRows, train), pick(peerOutcome, train), oddsSel.columns, 14);
+    for (const i of held) oofOdds[i] = sigmoid(dot(oddsXFor0(peerRows[i]!), beta));
+  }
+  function oddsXFor0(r: Row): number[] { return rowVec(r, oddsSel.columns); }
+  const calibBins = Array.from({ length: 10 }, (_, i) => ({ lo: i / 10, hi: (i + 1) / 10, meanPred: 0, realized: 0, n: 0 }));
+  for (let i = 0; i < peerRows.length; i++) {
+    const b = calibBins[Math.min(9, Math.floor(oofOdds[i]! * 10))]!;
+    b.meanPred += oofOdds[i]!;
+    b.realized += peerOutcome[i]!;
+    b.n++;
+  }
+  for (const b of calibBins) {
+    if (b.n > 0) { b.meanPred /= b.n; b.realized /= b.n; }
+    b.meanPred = round(b.meanPred, 4);
+    b.realized = round(b.realized, 4);
+  }
+  const calibration = { method: 'out-of-fold 10-fold predictions, decile bins of predicted propensity', bins: calibBins.filter((b) => b.n > 0) };
+
   const valueXFor = (r: Row) => rowVec(r, valueSel.columns);
   const oddsXFor = (r: Row) => rowVec(r, oddsSel.columns);
 
@@ -929,6 +953,7 @@ export function buildRadar(snapshot: Snapshot) {
       rows: peerRows.length,
       positives: peerOutcome.reduce((a, b) => a + b, 0),
       peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
+      calibration,
       metrics: oddsSel.finalMetrics,
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
@@ -979,6 +1004,13 @@ export function buildRadar(snapshot: Snapshot) {
     scenario,
     evidence,
     rows: rows.map((row) => ({ ...row, nearest_comps: nearestCompsFor(rowBySlug.get(row.slug)!) })),
+    comps: valueCompRows.map((c) => ({
+      slug: c.p.slug,
+      name: c.p.name,
+      category: c.p.category,
+      tvl_usd: c.p.tvl_usd,
+      mcap_usd: c.p.mcap_usd,
+    })),
     live: tokenRows
       .slice()
       .sort((a, b) => (b.p.mcap_usd ?? 0) - (a.p.mcap_usd ?? 0))
