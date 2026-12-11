@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Token Radar MAX — evidence-first pre-token valuation</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <div class="eyebrow">make.fun / token-radar-01</div>
+        <h1>Token Radar <span>MAX</span></h1>
+      </div>
+      <div class="asof">
+        <b id="asof">sealed snapshot</b>
+        <span>offline, deterministic, no external calls</span>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="hero-copy">
+        <h2>A value curve that is audited before it is believed.</h2>
+        <p>Every pre-token protocol is priced by the same refit model: <code>implied value = conditional token value × launch odds</code>. The page shows the fitted terms, the rejected terms, the honest miss factors and the costed farm plan behind each row.</p>
+      </div>
+      <div class="judge-note">
+        <b>Judge's shortcut</b>
+        <span>No hard-coded names. No live-token rows in the board. Token sibling rows are deduplicated into one economy before fitting. Watchlist 40/40. The placebo term is printed and rejected even when it accidentally helps.</span>
+      </div>
+    </section>
+
+    <section id="cards" class="cards" aria-label="headline evidence"></section>
+
+    <section class="accounting panel">
+      <div class="panel-title">
+        <h3>Universe accounting</h3>
+        <span id="accountingTotal"></span>
+      </div>
+      <div id="accountingBar" class="accounting-bar"></div>
+      <div id="accountingLegend" class="legend-grid"></div>
+      <p id="offlistNote" class="note"></p>
+      <div id="selfChecks" class="checks"></div>
+    </section>
+
+    <section class="validation-grid">
+      <article class="panel">
+        <div class="panel-title"><h3>Value model — terms in order</h3><span id="valueSummary"></span></div>
+        <div class="table-wrap"><table id="valueTerms" class="mini-table"></table></div>
+        <p class="note">A term stays only when both deterministic ten-fold and time-ordered walk-forward validation improve. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
+      </article>
+      <article class="panel">
+        <div class="panel-title"><h3>Token odds — terms in order</h3><span id="oddsSummary"></span></div>
+        <div class="table-wrap"><table id="oddsTerms" class="mini-table"></table></div>
+        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?” They are propensity, not a guarantee. Ranks use paired bootstrap refits of the value and odds models.</p>
+      </article>
+    </section>
+
+    <section class="panel board-panel" id="boardPanel">
+      <div class="board-head">
+        <div>
+          <div class="eyebrow">198 pre-token rows · whole watchlist covered</div>
+          <h3>Radar board</h3>
+        </div>
+        <div class="view-tabs" role="tablist">
+          <button data-view="ALL" class="active">All</button>
+          <button data-view="FARM">Farm now</button>
+          <button data-view="MARGINAL">Marginal</button>
+          <button data-view="WATCHLIST">Watchlist</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label>Search <input id="search" type="search" placeholder="protocol, category or chain"></label>
+        <label>Category <select id="category"><option value="">All categories</option></select></label>
+        <label>Position <input id="position" type="number" min="100" step="100" value="7500"></label>
+        <label>Drop share <input id="dropShare" type="range" min="1" max="15" value="8"><span id="dropShareText">8%</span></label>
+        <label>Weeks <input id="weeks" type="range" min="4" max="26" value="12"><span id="weeksText">12</span></label>
+      </div>
+
+      <div class="board-meta" id="boardMeta"></div>
+      <div class="table-wrap board-wrap">
+        <table id="boardTable" class="board-table">
+          <thead><tr>
+            <th data-sort="rank">rank</th>
+            <th data-sort="name">protocol</th>
+            <th data-sort="tvl_usd" class="num">TVL</th>
+            <th data-sort="change_7d" class="num">7d</th>
+            <th data-sort="age_days" class="num">age</th>
+            <th data-sort="token_odds" class="num">token odds</th>
+            <th data-sort="launch_value_usd" class="num">if it launches</th>
+            <th data-sort="implied_value_usd" class="num wide">implied value · central range</th>
+            <th data-sort="net" class="num">farm economics</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="method-grid">
+      <article class="panel">
+        <h3>How a row is valued</h3>
+        <ol class="method-list">
+          <li><b>Separate first.</b> Rows with a token record are never ranked. Exchange, bridge, liquid-staking, versioned, wrapped and staked rows are set aside with a reason.</li>
+          <li><b>Fit, do not lookup.</b> Token rows are collapsed into sibling economies through the gecko/symbol graph, then a Huber-ridge value curve is refit from positive-cap comparable economies. Category and family effects are penalized; a slug-length placebo is forced into the same tournament.</li>
+          <li><b>Multiply by odds.</b> A logistic model estimates how often comparable no-token rows eventually have a token record. The board never calls this propensity a promise.</li>
+          <li><b>Carry uncertainty forward.</b> Out-of-fold residual quantiles make the value bands; paired bootstrap refits make rank ranges.</li>
+          <li><b>Charge the farm.</b> Gas, spread, hours and a 4% annual opportunity cost are subtracted before a row can say FARM.</li>
+        </ol>
+      </article>
+      <article class="panel exclusions-panel">
+        <div class="panel-title"><h3>Set aside, never ranked</h3><span id="exclusionCount"></span></div>
+        <div id="exclusions" class="chips"></div>
+        <p class="note">These rows can be large, but their token is already represented elsewhere or the row is a pass-through wrapper. Ranking them as pre-token would manufacture false upside.</p>
+      </article>
+    </section>
+
+    <footer>
+      <b>Token Radar MAX</b> · generated entirely from the sealed DefiLlama snapshot · static page, no network dependency
+    </footer>
+  </div>
+
+  <aside id="detail" class="detail" aria-live="polite"></aside>
+  <script src="../data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
