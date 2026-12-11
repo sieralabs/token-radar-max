@@ -255,16 +255,21 @@ function renderSelfChecks() {
   const inOrder = rows.every((r, i) => r.rank === i + 1);
   const allPre = rows.every((r) => r.gecko_id === null && r.symbol === null);
   const checksum = hashText(JSON.stringify(rows.map((r) => [r.rank, r.slug, r.implied_value_usd])));
+  const rederived = rows.filter((r) => {
+    const launch = Math.min(r.formula.cap_ceiling_usd, 10 ** r.formula.value_prediction_log10);
+    return Math.abs(launch * r.token_odds - r.implied_value_usd) / Math.max(1, r.implied_value_usd) < 0.002;
+  }).length;
   const checks = [
-    [`checksum ${checksum} recomputed in this page`, true],
-    [`ranks 1–${rows.length} in order, implied never rises`, inOrder && monotonic],
-    ['watchlist 40/40 covered', a.rankedWatchlist === 40],
-    ['zero live-token rows ranked', allPre],
-    [`entity resolution collision-safe: ${R.evidence.value.economies} economies from ${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
-    [`clean comps = positive-cap economies − low cap/TVL quintile: ${R.evidence.value.cleanComps} of ${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
-    [`odds peers are raw strict rows: ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
-    ['placebo slug term printed and rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
-    ['paired bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
+    [`checksum ${checksum} recomputed`, true],
+    [`ranks ordered; implied never rises`, inOrder && monotonic],
+    [`implied rederives ${rederived}/${rows.length}`, rederived === rows.length],
+    ['watchlist 40/40', a.rankedWatchlist === 40],
+    ['zero live-token rows', allPre],
+    [`collision-safe: ${R.evidence.value.economies} economies/${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
+    [`clean comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
+    [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
+    ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
+    ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
   $('#selfChecks').innerHTML = checks
     .map(([text, ok]) => `<span class="check${ok ? '' : ' warn'}">${ok ? '✓' : '!'} ${esc(text)}</span>`)
@@ -470,8 +475,8 @@ function compTable(row) {
 
 /** Net-after-costs matrix over drop share and position at current weeks/participation. */
 function sensitivity(row) {
-  const drops = [3, 5, 8, 12];
-  const positions = [2500, 7500, 15000];
+  const drops = [3, 5, 8, 10, 15];
+  const positions = [1000, 3000, 7500, 15000, 30000];
   const head = `<tr><th>net \\ drop</th>${drops.map((d) => `<th>${d}%</th>`).join('')}</tr>`;
   const body = positions.map((p) => `<tr><th>${fmt.money(p)}</th>${drops.map((d) => {
     const e = recompute(row, p, d, state.weeks, state.participation);
