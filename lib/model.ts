@@ -680,8 +680,8 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
   const gas = `$${econ.chainGas.toFixed(2)}`;
   return [
     `Create or choose a fresh wallet on ${econ.chain}; fund it with the ${pos} reference position plus about ${gas} for each transaction. Time: ${profile.setupMinutes} minutes once; expected gas budget about $${econ.fees.toFixed(2)} over the plan.`,
-    `Use the main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use the full reference position, never dust, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
-    `${profile.steps[1]}. Cap leverage and position risk so a normal market move cannot liquidate the account; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
+    `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use the full reference position, never dust, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
+    `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Cap leverage and position risk so a normal market move cannot liquidate the account; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week; record each transaction hash and any points, vault share or account balance.`,
     `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 10%; otherwise unwind after the token event in two or three transactions. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
@@ -746,6 +746,16 @@ export function buildRadar(snapshot: Snapshot) {
 
   // Out-of-fold residuals give each row an empirical value interval instead
   // of an invented parametric band.
+  // Leave-one-out honesty for the comparable court: every clean comp is also
+  // predicted by the final model refit without itself, so the nearest-comps
+  // table quotes held-out values, never in-sample fits.
+  const looPred = valueCompRows.map((_, i) => {
+    const idx = valueCompRows.map((_, j) => j).filter((j) => j !== i);
+    const fit = fitValueOn(pick(valueCompRows, idx), pick(valueCaps, idx), valueSel.columns);
+    return dot(valueXFor(valueCompRows[i]!), fit.beta);
+  });
+  const looAbsLog = valueCompRows.map((_, i) => Math.abs(Math.log10(valueCaps[i]!) - looPred[i]!));
+
   const capCeiling = quantile(valueCaps, 0.8);
   const oof = new Array<number>(valueCompRows.length).fill(NaN);
   for (const held of folds(valueCompRows.length, 10, 20261114)) {
@@ -868,15 +878,24 @@ export function buildRadar(snapshot: Snapshot) {
   }
 
   // Nearest comparable token economies by TVL distance, with a modest pull
-  // toward same-category and same-family comps.
+  // toward same-category and same-family comps. Each comp also carries its
+  // leave-one-out prediction: the final model refit on every clean comp
+  // except that row itself.
+  const looBySlug = new Map(valueCompRows.map((c, i) => [c.p.slug, i]));
   const nearestCompsFor = (r: Row) => valueCompRows
     .map((c) => ({ c, d: Math.abs(c.ltv - r.ltv) + (c.category === r.category ? -0.35 : 0) + (c.family === r.family ? -0.15 : 0) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 5)
-    .map(({ c }) => ({
-      slug: c.p.slug, name: c.p.name, category: c.p.category, tvl_usd: c.p.tvl_usd,
-      mcap_usd: c.p.mcap_usd, cap_tvl: round(c.p.mcap_usd! / Math.max(1, c.p.tvl_usd), 4),
-    }));
+    .map(({ c }) => {
+      const i = looBySlug.get(c.p.slug)!;
+      const heldout = Math.min(capCeiling, 10 ** looPred[i]!);
+      return {
+        slug: c.p.slug, name: c.p.name, category: c.p.category, tvl_usd: c.p.tvl_usd,
+        mcap_usd: c.p.mcap_usd, cap_tvl: round(c.p.mcap_usd! / Math.max(1, c.p.tvl_usd), 4),
+        heldout_usd: Math.round(heldout),
+        heldout_miss_x: round(c.p.mcap_usd! / Math.max(1, heldout), 3),
+      };
+    });
 
   const coefficients = (columns: Col[], beta: number[]) =>
     Object.fromEntries(columns.map((c, i) => [c.name, round(beta[i] ?? 0, 5)]));
@@ -894,6 +913,12 @@ export function buildRadar(snapshot: Snapshot) {
       metrics: valueSel.finalMetrics,
       table: valueSel.table,
       capCeiling,
+      heldout: {
+        method: 'leave-one-out: every clean comp predicted by the final model refit without itself',
+        medianMissX: round(median(looAbsLog.map((d) => 10 ** d)), 4),
+        meanAbsLog10: round(mean(looAbsLog), 4),
+        within2xShare: round(looAbsLog.filter((d) => d <= Math.log10(2)).length / looAbsLog.length, 4),
+      },
       residualQuantiles: { p05: rq.p05, p25: rq.p25, p75: rq.p75, p95: rq.p95 },
       centralCoverage: centralHits / residuals.length,
       wideCoverage: wideHits / residuals.length,

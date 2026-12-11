@@ -360,6 +360,12 @@ function rowHtml(row) {
 const ROW_LIMIT = 120;
 
 function renderBoard() {
+  $$('#boardTable th[data-sort]').forEach((th) => {
+    if (!th.dataset.label) th.dataset.label = th.textContent.trim();
+    const active = state.sort === th.dataset.sort;
+    th.textContent = th.dataset.label + (active ? (state.dir === 1 ? ' ▲' : ' ▼') : ' ↕');
+    th.classList.toggle('sorted', active);
+  });
   $$('.view-tabs button').forEach((b) => {
     const active = b.dataset.view === state.view;
     b.classList.toggle('active', active);
@@ -367,8 +373,10 @@ function renderBoard() {
   });
   const list = filteredRows();
   const counts = scenarioCounts();
+  const boardTvl = list.reduce((a, r) => a + r.tvl_usd, 0);
+  const boardImplied = list.reduce((a, r) => a + r.implied_value_usd, 0);
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b> of ${rows.length}; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming.</span>` +
+    `<span>Showing <b>${list.length}</b> of ${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming.</span>` +
     `<span>${counts.FARM} farm now · ${counts.MARGINAL} marginal · ${counts.SKIP} skip under this scenario</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
@@ -438,17 +446,25 @@ function exportJson() {
 
 function compTable(row) {
   const body = row.nearest_comps
-    .map((c) => `<tr><td>${esc(c.name)}<br><span style="color:var(--muted)">${esc(c.category || '')}</span></td><td>${fmt.money(c.tvl_usd)}</td><td>${fmt.money(c.mcap_usd)}</td><td>${c.cap_tvl.toFixed(3)}×</td></tr>`)
+    .map((c) => {
+      const ratio = c.heldout_miss_x;
+      const miss = ratio >= 1 ? `${ratio.toFixed(2)}× under` : `${(1 / ratio).toFixed(2)}× over`;
+      return `<tr title="held-out cap: this comp predicted by the model refit without itself; miss is the symmetric fold error with direction"><td>${esc(c.name)}<br><span style="color:var(--muted)">${esc(c.category || '')}</span></td><td>${fmt.money(c.tvl_usd)}</td><td>${fmt.money(c.mcap_usd)}</td><td>${fmt.money(c.heldout_usd)}</td><td>${miss}</td><td>${c.cap_tvl.toFixed(3)}×</td></tr>`;
+    })
     .join('');
-  return `<table class="comp-table"><thead><tr><th>nearest priced comp</th><th>TVL</th><th>cap</th><th>cap/TVL</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="comp-table"><thead><tr><th>nearest priced comp</th><th>TVL</th><th>cap</th><th>held-out cap</th><th>miss</th><th>cap/TVL</th></tr></thead><tbody>${body}</tbody></table><p class="note">Held-out: each comparable is predicted by the final model refit on the other ${R.evidence.value.cleanComps - 1} clean comps, never on itself. Court-wide held-out median miss ${fmt.mult(R.evidence.value.heldout.medianMissX)}; ${fmt.pct(R.evidence.value.heldout.within2xShare, 0)} of comps land within ×2.</p>`;
 }
 
+/** Net-after-costs matrix over drop share and position at current weeks/participation. */
 function sensitivity(row) {
-  const cells = [3, 7, 12].map((d) => {
-    const e = recompute(row, state.position, d, state.weeks, state.participation);
-    return `<div><span>${d}% drop share</span><b>${fmt.money(e.net)}</b><span>${e.verdict}</span></div>`;
-  }).join('');
-  return `<div class="sensitivity">${cells}</div>`;
+  const drops = [3, 5, 8, 12];
+  const positions = [2500, 7500, 15000];
+  const head = `<tr><th>net \\ drop</th>${drops.map((d) => `<th>${d}%</th>`).join('')}</tr>`;
+  const body = positions.map((p) => `<tr><th>${fmt.money(p)}</th>${drops.map((d) => {
+    const e = recompute(row, p, d, state.weeks, state.participation);
+    return `<td class="verdict-cell ${e.verdict}" title="net ${fmt.money(e.net)} · ${e.verdict} · ${fmt.fixed(e.netPerHour, 1)}$/h">${fmt.money(e.net)}<br><span>${e.verdict}</span></td>`;
+  }).join('')}</tr>`).join('');
+  return `<table class="sens-matrix">${head}${body}</table><p class="note">Net after fees + slippage + carry at ${state.weeks} weeks and ${state.participation}% participation.</p>`;
 }
 
 function detailGrid(pairs) {
@@ -487,19 +503,18 @@ function auditSum(row, coefMap) {
 }
 
 /**
- * One term in standard linear-equation notation: the separator carries the
- * coefficient's sign, the coefficient is printed as a magnitude, and the
- * coded input is signed in parentheses — e.g. "+ 2.9144×(−0.0523) [growth]"
- * or "− 0.2876×1 [family:x]" — so the printed sum is exactly what was fitted.
+ * One term rendered as the exact arithmetic: signed contribution first, then
+ * the signed operands — "+ 0.1397 = (−0.2278)×(−0.6131) [chainz]" — so the
+ * printed equation visibly sums to the stated total and no sign is hidden.
+ * The intercept stays a plain signed constant.
  */
 const termText = ([name, beta, x], i) => {
-  const isInt = name === 'intercept';
   const c = beta * x;
   const sign = i === 0 ? (c < 0 ? '−' : '') : c < 0 ? ' − ' : ' + ';
-  const body = isInt
-    ? `${Math.abs(beta).toFixed(4)}`
-    : `${Math.abs(beta).toFixed(4)}×${x < 0 ? `(−${Math.abs(x).toFixed(4)})` : x.toFixed(4)}`;
-  return `${sign}${body} [${name}]`;
+  if (name === 'intercept') return `${sign}${Math.abs(beta).toFixed(4)} [intercept]`;
+  const betaText = beta < 0 ? `(−${Math.abs(beta).toFixed(4)})` : beta.toFixed(4);
+  const xText = x < 0 ? `(−${Math.abs(x).toFixed(4)})` : x.toFixed(4);
+  return `${sign}${Math.abs(c).toFixed(4)} = ${betaText}×${xText} [${name}]`;
 };
 
 function openDetail(slug, keepSection = false) {
