@@ -78,7 +78,7 @@ This file is written by \`main.ts\` after the model is refit. It is not a static
 
 - Snapshot rows: **${snapshot.protocols.length}**. Ranked pre-token rows: **${board.length}**. Watchlist coverage: **${radar.accounting.rankedWatchlist}/${snapshot.watchlist.length}**.
 - Live-token rows ranked: **0**. A row is pre-token only when both \`gecko_id\` and \`symbol\` are null.
-- Token families are deduplicated through the snapshot's own gecko/symbol identity graph. Sibling products are one token economy, caps printed on any sibling are recovered, and family TVL is consolidated before fitting.
+- Token economies are resolved collision-safe: identical gecko ids always merge; identical tickers merge only when gecko ids do not conflict and slug-name evidence exists. Caps printed on any member are recovered and economy TVL is consolidated before fitting.
 - Excluded pre-token rows: ${radar.accounting.outBridge} bridge, ${radar.accounting.outLiquidStaking} liquid staking/restaking, ${radar.accounting.outExchange} exchange, ${radar.accounting.outVersionedWrapped} versioned/wrapped/staked/exchange-named.
 - The watchlist is the floor. The board also ranks ${radar.accounting.rankedOffList} off-list rows above the floor and ${radar.accounting.rankedEarly} early rows below it.
 - No protocol name is a coefficient. Names appear only in display labels, farm instructions and nearest-comp tables.
@@ -89,7 +89,7 @@ For each pre-token row:
 
 \`implied_value_usd = min(cap_ceiling, 10^(value prediction)) × token_odds\`
 
-The cap ceiling is the 80th percentile of positive-cap deduplicated token economies, **${money(ev.value.capCeiling)}**. It is a deliberate no-extrapolation rule, not a valuation target. The conditional value is fitted by Huber regression in log10 dollars with grouped ridge penalties. Token odds are a logistic propensity fitted on comparable rows; they are not a promise that any protocol will launch.
+The cap ceiling is the 80th percentile of **${ev.value.cleanComps} clean comparables**: positive-cap token economies (${ev.value.rawPositiveComps}) minus the lowest cap/TVL quintile (${ev.value.droppedLowRatioComps} dropped) — **${money(ev.value.capCeiling)}**. It is a deliberate no-extrapolation rule, not a valuation target. The conditional value is fitted by Huber regression in log10 dollars with grouped ridge penalties. Token odds are a logistic propensity fitted on raw individual strict peer rows, not consolidated economies; they are not a promise that any protocol will launch.
 
 ## Value-term tournament
 
@@ -99,7 +99,7 @@ A term is kept only when deterministic ten-fold validation and the time-ordered 
 |---|---:|---:|---|
 ${valueLines}
 
-Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.value.metrics.walkforward)}** walk-forward on ${ev.value.rows} positive-cap deduplicated token economies. Central empirical coverage: **${p(ev.value.centralCoverage)}**; wide empirical coverage: **${p(ev.value.wideCoverage)}**.
+Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.value.metrics.walkforward)}** walk-forward on ${ev.value.rows} clean comparables (collision-safe positive-cap economies minus the lowest cap/TVL quintile). Central empirical coverage: **${p(ev.value.centralCoverage)}**; wide empirical coverage: **${p(ev.value.wideCoverage)}**.
 
 ## Token-odds tournament
 
@@ -107,7 +107,7 @@ Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.va
 |---|---:|---:|---:|---:|---|
 ${oddsLines}
 
-Final odds metrics: Brier **${ev.odds.metrics.tenfoldBrier.toFixed(3)}**, AUC **${ev.odds.metrics.tenfoldAuc.toFixed(3)}**, walk-forward Brier **${ev.odds.metrics.walkBrier.toFixed(3)}**, fitted on ${ev.odds.rows} strict deduplicated peers (${ev.odds.positives} tokened, ${ev.odds.rows - ev.odds.positives} still pre-token). The strict peer court excludes bridges, exchanges, liquid staking, wrappers and versioned rows; that makes the metric less flattering but the comparison cleaner.
+Final odds metrics: Brier **${ev.odds.metrics.tenfoldBrier.toFixed(3)}**, AUC **${ev.odds.metrics.tenfoldAuc.toFixed(3)}**, walk-forward Brier **${ev.odds.metrics.walkBrier.toFixed(3)}**, fitted on ${ev.odds.rows} raw strict peers (${ev.odds.positives} tokened, ${ev.odds.rows - ev.odds.positives} still pre-token). The strict peer court excludes bridges, exchanges, liquid staking, wrappers and versioned rows; that makes the metric less flattering but the comparison cleaner.
 
 ## Fitted coefficients
 
@@ -131,7 +131,7 @@ ${topRows}
 
 ## Farm economics
 
-The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and time. A row is FARM only if the break-even drop share is at most 5% and the scenario earns at least $5/hour; MARGINAL is at most 8% break-even with nonnegative net. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
+The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share, a 75% TVL participation assumption and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and time. A row is FARM only if the break-even drop share is at most 5% and the scenario earns at least $25/hour; MARGINAL is at most 8% break-even with nonnegative net. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
 
 ## Judge note
 

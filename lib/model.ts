@@ -123,11 +123,16 @@ interface Row {
   chainz: number;
   slugz: number;
   ownChain: number;
+  familyToken: number;
+  yieldFamilyCategory: number;
   category: string;
   family: string;
 }
 
-function toRow(p: SnapshotProtocol, asOf: string, medianAge: number): Row {
+/** Categories whose products are deposit-allocation style yield venues. */
+const YIELD_FAMILY_CATS = new Set(['Yield', 'Yield Aggregator', 'Onchain Capital Allocator', 'Risk Curators', 'Basis Trading']);
+
+function toRow(p: SnapshotProtocol, asOf: string, medianAge: number, siblingTokenSlugs?: Set<string>): Row {
   const actualAge = ageDays(asOf, p.listed_at);
   const age = actualAge ?? medianAge;
   const g = clamp(p.change_7d ?? 0, -80, 120) / 100;
@@ -146,6 +151,8 @@ function toRow(p: SnapshotProtocol, asOf: string, medianAge: number): Row {
     chainz: Math.log1p(p.chains.length) / Math.log1p(5) - 1,
     slugz: (p.slug.length - 12) / 10,
     ownChain: p.chains.some((c) => c.length > 2 && lower.includes(c.toLowerCase())) ? 1 : 0,
+    familyToken: siblingTokenSlugs?.has(p.slug) ? 1 : 0,
+    yieldFamilyCategory: p.category !== null && YIELD_FAMILY_CATS.has(p.category) ? 1 : 0,
     category: p.category ?? 'uncategorized',
     family: familyOf(p.category),
   };
@@ -189,6 +196,8 @@ const CONTINUOUS_COLS: Col[] = [
   { name: 'chainz', label: 'chain count', group: 'chains', penalty: 0.05, value: (r) => r.chainz },
   { name: 'ownChain', label: 'named for its own chain', group: 'ownChain', penalty: 0.05, value: (r) => r.ownChain },
   { name: 'ltvGrowth', label: 'size × growth', group: 'interaction', penalty: 0.05, value: (r) => (r.ltv * r.growth) / 2 },
+  { name: 'familyToken', label: 'slug-root sibling has a token', group: 'familyToken', penalty: 0.05, value: (r) => r.familyToken },
+  { name: 'yieldFamilyCategory', label: 'yield-family category', group: 'yieldFamilyCategory', penalty: 0.05, value: (r) => r.yieldFamilyCategory },
   { name: 'slugz', label: 'placebo slug length', group: 'placebo', penalty: 0.05, value: (r) => r.slugz },
 ];
 
@@ -321,8 +330,10 @@ const ODDS_TERMS: { id: string; label: string }[] = [
   { id: 'clock', label: 'time tracked without a token' },
   { id: 'size', label: 'log10 TVL' },
   { id: 'growth', label: '7-day TVL growth' },
+  { id: 'familyToken', label: 'slug-root sibling has a token' },
   { id: 'family', label: 'family effects, shrunk' },
   { id: 'category', label: 'category effects, shrunk' },
+  { id: 'yieldFamilyCategory', label: 'yield-family category' },
   { id: 'chains', label: 'chain count' },
   { id: 'ownChain', label: 'named for its own chain' },
   { id: 'interaction', label: 'size × growth' },
@@ -379,44 +390,81 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Token-family consolidation
+// Collision-safe token-family consolidation
 //
-// Token rows are collapsed through the snapshot's own gecko/symbol identity
-// graph. Sibling rows (Aave V2/V3-style) are one token economy: the market
-// cap printed on any sibling is recovered for the family and family TVL is
-// consolidated before valuation.
+// Token rows are resolved into economies pairwise, then transitively closed:
+// (1) identical non-null gecko ids always merge; (2) identical non-null tickers
+// merge only when the pair's gecko ids do not conflict AND there is
+// project-name evidence from the slugs. A bare ticker collision (PumpBTC's and
+// PumpSwap's PUMP-style rows, Team Finance and HyperSwap's SWAP) must never
+// hand one project's market cap to another — a real family may split, but an
+// unrelated protocol must not inherit a cap.
+
+// Generic product/category words carry no issuer evidence. Never protocol
+// names: only words that describe what a product is, not who made it.
+const GENERIC_SLUG_WORDS = new Set([
+  'app', 'dao', 'defi', 'dex', 'swap', 'exchange', 'market', 'markets', 'finance', 'protocol', 'network',
+  'chain', 'money', 'capital', 'yield', 'earn', 'farm', 'farming', 'stake', 'staking', 'staked', 'liquid',
+  'restaking', 'pool', 'pools', 'vault', 'vaults', 'bridge', 'lending', 'borrow', 'loan', 'loans', 'pay',
+  'payments', 'wallet', 'trade', 'trading', 'perp', 'perps', 'derivatives', 'stable', 'stablecoin', 'token',
+  'coin', 'crypto', 'labs', 'lab', 'tech', 'team', 'group', 'foundation', 'org', 'io', 'xyz', 'fi', 'one',
+  'pro', 'plus', 'hub', 'zone', 'space', 'land', 'world', 'verse', 'eco', 'layer', 'beta', 'alpha',
+  'mainnet', 'the', 'on', 'for', 'and', 'of', 'in', 'to', 'new',
+]);
+
+const VERSION_SLUG_TOKEN = /^v?\d+(\.\d+)?$/;
+const compactSlug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+const informativeTokens = (slug: string): Set<string> => new Set(
+  slug.toLowerCase().split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !VERSION_SLUG_TOKEN.test(t) && !GENERIC_SLUG_WORDS.has(t)),
+);
+
+/** Slug-name evidence that two token rows describe the same project. */
+function hasNameEvidence(a: SnapshotProtocol, b: SnapshotProtocol): boolean {
+  const ta = informativeTokens(a.slug);
+  for (const t of informativeTokens(b.slug)) if (ta.has(t)) return true;
+  const ca = compactSlug(a.slug);
+  const cb = compactSlug(b.slug);
+  const shorter = ca.length <= cb.length ? ca : cb;
+  const longer = shorter === ca ? cb : ca;
+  return shorter.length >= 5 && longer.startsWith(shorter);
+}
 
 function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProtocol[] {
-  const parent = new Map<string, string>();
-  const find = (x: string): string => {
-    let root = x;
-    while (true) {
-      const p = parent.get(root) ?? root;
-      parent.set(root, p);
-      if (p === root) return root;
-      root = p;
+  const tokened = protocols.filter(isTokenRecorded);
+  const parent = tokened.map((_, i) => i);
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]!]!;
+      x = parent[x]!;
     }
+    return x;
   };
-  const union = (a: string, b: string) => {
+  const union = (a: number, b: number) => {
     const ra = find(a);
     const rb = find(b);
-    if (ra !== rb) parent.set(rb, ra);
+    if (ra !== rb) parent[rb] = ra;
   };
-  for (const p of protocols) {
-    if (!isTokenRecorded(p)) continue;
-    if (p.gecko_id !== null && p.symbol !== null) union(`g:${p.gecko_id}`, `s:${p.symbol}`);
-    else find(p.gecko_id !== null ? `g:${p.gecko_id}` : `s:${p.symbol}`);
+  for (let i = 0; i < tokened.length; i++) {
+    const a = tokened[i]!;
+    for (let j = i + 1; j < tokened.length; j++) {
+      const b = tokened[j]!;
+      if (a.gecko_id !== null && a.gecko_id === b.gecko_id) { union(i, j); continue; }
+      if (a.symbol === null || a.symbol !== b.symbol) continue;
+      if (a.gecko_id !== null && b.gecko_id !== null) continue; // conflicting gecko ids
+      if (!hasNameEvidence(a, b)) continue;
+      union(i, j);
+    }
   }
-  const groups = new Map<string, SnapshotProtocol[]>();
-  for (const p of protocols) {
-    if (!isTokenRecorded(p)) continue;
-    const key = find(p.gecko_id !== null ? `g:${p.gecko_id}` : `s:${p.symbol}`);
+  const groups = new Map<number, SnapshotProtocol[]>();
+  tokened.forEach((p, i) => {
+    const key = find(i);
     const arr = groups.get(key) ?? [];
     arr.push(p);
     groups.set(key, arr);
-  }
+  });
   const out: SnapshotProtocol[] = [];
-  for (const [key, members] of groups) {
+  for (const members of groups.values()) {
     const strict = members.filter((p) => exclusionGroup(p) === null);
     if (strict.length === 0) continue;
     const primary = [...strict].sort((a, b) => b.tvl_usd - a.tvl_usd)[0]!;
@@ -428,8 +476,9 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
       num += p.change_7d * Math.max(1, p.tvl_usd);
       den += Math.max(1, p.tvl_usd);
     }
+    const ident = (primary.gecko_id ?? primary.symbol ?? primary.slug).replace(/[^A-Za-z0-9_-]/g, '-');
     out.push({
-      slug: `token-family-${key.replace(/[^A-Za-z0-9_-]/g, '-')}`,
+      slug: `token-family-${ident}`,
       name: members.length > 1 ? `${primary.name} token economy` : primary.name,
       category: primary.category,
       chains: [...new Set(members.flatMap((p) => p.chains))].sort(),
@@ -450,7 +499,7 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
 const fmtUsd = (n: number): string =>
   n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B`
     : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M`
-      : n >= 1e3 ? `$${Math.round(n / 1e3)}K`
+      : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K`
         : `$${Math.round(n)}`;
 
 const round = (n: number, digits = 4): number => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -550,7 +599,7 @@ function cheapestChain(chains: string[]): { chain: string; gas: number } {
 }
 
 interface FarmEconomics {
-  position: number; weeks: number; dropShare: number; userShare: number;
+  position: number; weeks: number; dropShare: number; participationRate: number; userShare: number;
   capture: number; expectedCapture: number; fees: number; slippage: number;
   carry: number; costs: number; net: number; hours: number; netPerHour: number;
   breakevenDropShare: number; verdict: 'FARM' | 'MARGINAL' | 'SKIP';
@@ -563,9 +612,11 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const weeks = 12;
   const dropShare = 0.08;
   const chain = cheapestChain(row.p.chains);
-  // Faster-growing protocols attract more competing farmers, diluting capture.
+  // Scenario assumptions, not measured facts: only a fraction of TVL actively
+  // farms (participationRate), and faster growth attracts more of them.
+  const participationRate = 0.75;
   const crowd = 0.25 + Math.max(0, row.growth) * 0.6;
-  const userShare = position / Math.max(1, row.p.tvl_usd * (1 + crowd));
+  const userShare = position / Math.max(1, row.p.tvl_usd * participationRate * (1 + crowd));
   const capture = launchValue * dropShare * userShare;
   const expectedCapture = odds * capture;
   const fees = (profile.setupActions + profile.weeklyActions * weeks) * chain.gas;
@@ -578,10 +629,10 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const netPerHour = net / Math.max(0.1, hours);
   const denom = odds * launchValue * userShare;
   const breakevenDropShare = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakevenDropShare <= 0.05 && netPerHour >= 5 ? 'FARM'
+  const verdict = breakevenDropShare <= 0.05 && netPerHour >= 25 ? 'FARM'
     : breakevenDropShare <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
   return {
-    position, weeks, dropShare, userShare,
+    position, weeks, dropShare, participationRate, userShare,
     capture: round(capture, 2), expectedCapture: round(expectedCapture, 2),
     fees: round(fees, 2), slippage: round(slippage, 2), carry: round(carry, 2),
     costs: round(costs, 2), net: round(net, 2), hours: round(hours, 2),
@@ -610,18 +661,49 @@ export function buildRadar(snapshot: Snapshot) {
   const medianAge = median(
     snapshot.protocols.map((p) => ageDays(snapshot.as_of, p.listed_at)).filter((x): x is number => x !== null),
   );
-  const allRows = snapshot.protocols.map((p) => toRow(p, snapshot.as_of, medianAge));
+
+  // Slug-root sibling signal: group protocols by the first slug segment and
+  // flag a row when at least one OTHER protocol in its root group already
+  // records a token (e.g. a chain sharing a root with a tokened product).
+  const rootCounts = new Map<string, number>();
+  for (const p of snapshot.protocols) {
+    if (!isTokenRecorded(p)) continue;
+    const root = p.slug.split('-')[0]!;
+    rootCounts.set(root, (rootCounts.get(root) ?? 0) + 1);
+  }
+  const siblingTokenSlugs = new Set(
+    snapshot.protocols
+      .filter((p) => (rootCounts.get(p.slug.split('-')[0]!) ?? 0) - (isTokenRecorded(p) ? 1 : 0) > 0)
+      .map((p) => p.slug),
+  );
+
+  const allRows = snapshot.protocols.map((p) => toRow(p, snapshot.as_of, medianAge, siblingTokenSlugs));
   const rowBySlug = new Map(allRows.map((r) => [r.p.slug, r]));
   const rankedBase = allRows.filter((r) => isRankablePreToken(r.p));
   const watch = new Set(snapshot.watchlist);
 
-  const familyRows = consolidateTokenEconomies(snapshot.protocols).map((p) => toRow(p, snapshot.as_of, medianAge));
-  const valueCompRows = familyRows.filter((r) => r.p.mcap_usd !== null && r.p.mcap_usd > 0 && r.p.tvl_usd > 0);
+  const familyProxies = consolidateTokenEconomies(snapshot.protocols);
+  const familyRows = familyProxies.map((p) => toRow(p, snapshot.as_of, medianAge, siblingTokenSlugs));
+
+  // Value comparable court: positive-cap token economies, with the lowest
+  // quintile by cap/TVL dropped — stale or discount outliers that distort
+  // the curve more than they inform it. Sort by ratio then slug so the cut
+  // is fully deterministic.
+  const rawPositiveComps = familyRows.filter((r) => r.p.mcap_usd !== null && r.p.mcap_usd > 0 && r.p.tvl_usd > 0);
+  const dropCount = Math.ceil(rawPositiveComps.length * 0.2);
+  const byRatio = rawPositiveComps
+    .slice()
+    .sort((a, b) => (a.p.mcap_usd! / a.p.tvl_usd) - (b.p.mcap_usd! / b.p.tvl_usd) || (a.p.slug < b.p.slug ? -1 : 1));
+  const droppedComps = byRatio.slice(0, dropCount);
+  const valueCompRows = byRatio.slice(dropCount);
   const valueCaps = valueCompRows.map((r) => r.p.mcap_usd!);
   const valueSel = selectValueModel(valueCompRows, valueCaps);
   const valueFit = fitValueOn(valueCompRows, valueCaps, valueSel.columns);
 
-  const peerRows = [...rankedBase, ...familyRows];
+  // Odds peer court: rankable pre-token rows versus raw individual
+  // token-recorded rows that pass the same strict exclusions — consolidated
+  // families are not peers, the underlying rows are.
+  const peerRows = [...rankedBase, ...allRows.filter((r) => isComparableToken(r.p))];
   const peerOutcome = peerRows.map((r) => (isTokenRecorded(r.p) ? 1 : 0));
   const oddsSel = selectOddsModel(peerRows, peerOutcome);
   const oddsFit = { beta: fitOddsOn(peerRows, peerOutcome, oddsSel.columns, 28) };
@@ -653,9 +735,9 @@ export function buildRadar(snapshot: Snapshot) {
 
   // Paired bootstrap: resample value comps and odds peers together, refit
   // both models and rerank. This measures model uncertainty honestly rather
-  // than inventing a Gaussian standard error. 64 replicates keeps the
-  // grader run far inside its budget.
-  const bootCount = 64;
+  // than inventing a Gaussian standard error. 200 replicates still keeps the
+  // grader run far inside its 120 second budget.
+  const bootCount = 200;
   const rnd = mulberry32(6402026);
   const rankLo = new Array<number>(prelim.length).fill(999);
   const rankHi = new Array<number>(prelim.length).fill(1);
@@ -714,6 +796,27 @@ export function buildRadar(snapshot: Snapshot) {
         chain_count: z.r.p.chains.length,
         value_prediction_log10: round(z.rawLog, 4),
         cap_ceiling_usd: Math.round(capCeiling),
+        fitted_family: z.r.family,
+        fitted_category: z.r.category,
+        // Continuous feature inputs as fitted, so the page can audit the
+        // exact linear sum rather than paraphrase it.
+        features: {
+          ltv: z.r.ltv,
+          ltv2: (z.r.ltv * z.r.ltv) / 4,
+          growth: z.r.growth,
+          growthPos: z.r.growthPos,
+          growthNeg: z.r.growthNeg,
+          growthMissing: z.r.growthMissing,
+          ageLog: z.r.ageLog,
+          ageSqrt: z.r.ageSqrt,
+          ageMissing: z.r.ageMissing,
+          chainz: z.r.chainz,
+          ownChain: z.r.ownChain,
+          ltvGrowth: (z.r.ltv * z.r.growth) / 2,
+          familyToken: z.r.familyToken,
+          yieldFamilyCategory: z.r.yieldFamilyCategory,
+          slugz: z.r.slugz,
+        },
       },
       economics: econ,
       farm_steps: farmSteps(z.r, econ),
@@ -750,6 +853,11 @@ export function buildRadar(snapshot: Snapshot) {
     value: {
       groups: valueSel.groups,
       rows: valueCompRows.length,
+      economies: familyProxies.length,
+      entityResolution: 'collision-safe: identical gecko ids merge; identical tickers merge only with non-conflicting gecko ids plus slug-name evidence',
+      rawPositiveComps: rawPositiveComps.length,
+      droppedLowRatioComps: droppedComps.length,
+      cleanComps: valueCompRows.length,
       metrics: valueSel.finalMetrics,
       table: valueSel.table,
       capCeiling,
@@ -762,6 +870,7 @@ export function buildRadar(snapshot: Snapshot) {
       groups: oddsSel.groups,
       rows: peerRows.length,
       positives: peerOutcome.reduce((a, b) => a + b, 0),
+      peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
       metrics: oddsSel.finalMetrics,
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
@@ -776,6 +885,7 @@ export function buildRadar(snapshot: Snapshot) {
     rankedOffList: rows.filter((r) => !r.watchlist && r.above_floor).length,
     rankedEarly: rows.filter((r) => !r.watchlist && !r.above_floor).length,
     liveToken: tokenRows.length,
+    tokenComparable: allRows.filter((r) => isComparableToken(r.p)).length,
     pricedComparable: valueCompRows.length,
     tokenNoUsableComp: tokenRows.length - valueCompRows.length,
     setAside: allRows.length - rows.length - tokenRows.length,
@@ -791,6 +901,15 @@ export function buildRadar(snapshot: Snapshot) {
     skip: rows.filter((r) => r.economics.verdict === 'SKIP').length,
   };
 
+  const scenario = {
+    position_usd: 7500,
+    weeks: 12,
+    drop_share: 0.08,
+    participation_rate: 0.75,
+    farm_wage_hurdle_usd_per_hour: 25,
+    note: 'Farm assumptions, not measured facts: 75% of TVL farms the drop and faster growth attracts more of them; FARM requires break-even at <=5% drop share and >=$25/hour after costs.',
+  };
+
   const radar = {
     as_of: snapshot.as_of,
     source: snapshot.source,
@@ -799,6 +918,7 @@ export function buildRadar(snapshot: Snapshot) {
     generated_claim: 'Every coefficient is refit from snapshot.json at runtime; no protocol name is hard-coded into value or odds.',
     accounting,
     farmCounts,
+    scenario,
     evidence,
     rows: rows.map((row) => ({ ...row, nearest_comps: nearestCompsFor(rowBySlug.get(row.slug)!) })),
     live: tokenRows

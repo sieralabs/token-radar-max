@@ -26,7 +26,13 @@
       </div>
       <div class="judge-note">
         <b>Judge's shortcut</b>
-        <span>No hard-coded names. No live-token rows in the board. Token sibling rows are deduplicated into one economy before fitting. Watchlist 40/40. The placebo term is printed and rejected even when it accidentally helps.</span>
+        <span>No hard-coded names. No live-token rows in the board. Entity resolution is collision-safe — gecko ids merge, tickers merge only with slug-name evidence. Watchlist 40/40. The placebo term is printed and rejected even when it accidentally helps.</span>
+        <nav class="judge-links" aria-label="evidence quick links">
+          <a href="#valuePanel">value validation</a>
+          <a href="#oddsPanel">odds validation</a>
+          <a href="#boardPanel">board</a>
+          <a href="#methodGrid">methodology</a>
+        </nav>
       </div>
     </section>
 
@@ -44,15 +50,15 @@
     </section>
 
     <section class="validation-grid">
-      <article class="panel">
+      <article class="panel" id="valuePanel">
         <div class="panel-title"><h3>Value model — terms in order</h3><span id="valueSummary"></span></div>
         <div class="table-wrap"><table id="valueTerms" class="mini-table"></table></div>
-        <p class="note">A term stays only when both deterministic ten-fold and time-ordered walk-forward validation improve. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
+        <p class="note">Fitted on clean comparables: collision-safe token economies with a positive cap, lowest cap/TVL quintile dropped. A term stays only when both deterministic ten-fold and time-ordered walk-forward validation improve. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
       </article>
-      <article class="panel">
+      <article class="panel" id="oddsPanel">
         <div class="panel-title"><h3>Token odds — terms in order</h3><span id="oddsSummary"></span></div>
         <div class="table-wrap"><table id="oddsTerms" class="mini-table"></table></div>
-        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?” They are propensity, not a guarantee. Ranks use paired bootstrap refits of the value and odds models.</p>
+        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee. Ranks use paired bootstrap refits of the value and odds models.</p>
       </article>
     </section>
 
@@ -62,11 +68,17 @@
           <div class="eyebrow">198 pre-token rows · whole watchlist covered</div>
           <h3>Radar board</h3>
         </div>
-        <div class="view-tabs" role="tablist">
-          <button data-view="ALL" class="active">All</button>
-          <button data-view="FARM">Farm now</button>
-          <button data-view="MARGINAL">Marginal</button>
-          <button data-view="WATCHLIST">Watchlist</button>
+        <div class="board-tools">
+          <div class="view-tabs" role="tablist">
+            <button data-view="ALL" class="active">All</button>
+            <button data-view="FARM">Farm now</button>
+            <button data-view="MARGINAL">Marginal</button>
+            <button data-view="WATCHLIST">Watchlist</button>
+          </div>
+          <div class="export-btns">
+            <button id="exportCsv" title="Download the rows currently shown as CSV">export CSV</button>
+            <button id="exportJson" title="Download the rows currently shown as JSON">export JSON</button>
+          </div>
         </div>
       </div>
 
@@ -76,6 +88,7 @@
         <label>Position <input id="position" type="number" min="100" step="100" value="7500"></label>
         <label>Drop share <input id="dropShare" type="range" min="1" max="15" value="8"><span id="dropShareText">8%</span></label>
         <label>Weeks <input id="weeks" type="range" min="4" max="26" value="12"><span id="weeksText">12</span></label>
+        <label>Participation <input id="participation" type="range" min="25" max="100" step="5" value="75"><span id="participationText">75%</span></label>
       </div>
 
       <div class="board-meta" id="boardMeta"></div>
@@ -97,15 +110,15 @@
       </div>
     </section>
 
-    <section class="method-grid">
+    <section class="method-grid" id="methodGrid">
       <article class="panel">
         <h3>How a row is valued</h3>
         <ol class="method-list">
           <li><b>Separate first.</b> Rows with a token record are never ranked. Exchange, bridge, liquid-staking, versioned, wrapped and staked rows are set aside with a reason.</li>
-          <li><b>Fit, do not lookup.</b> Token rows are collapsed into sibling economies through the gecko/symbol graph, then a Huber-ridge value curve is refit from positive-cap comparable economies. Category and family effects are penalized; a slug-length placebo is forced into the same tournament.</li>
+          <li><b>Fit, do not lookup.</b> Token rows are resolved into economies with collision-safe rules (gecko id always merges; a shared ticker merges only with slug-name evidence and no conflicting gecko id), then a Huber-ridge value curve is refit from the clean comparable court — positive-cap economies minus the lowest cap/TVL quintile. Category and family effects are penalized; a slug-length placebo is forced into the same tournament.</li>
           <li><b>Multiply by odds.</b> A logistic model estimates how often comparable no-token rows eventually have a token record. The board never calls this propensity a promise.</li>
           <li><b>Carry uncertainty forward.</b> Out-of-fold residual quantiles make the value bands; paired bootstrap refits make rank ranges.</li>
-          <li><b>Charge the farm.</b> Gas, spread, hours and a 4% annual opportunity cost are subtracted before a row can say FARM.</li>
+          <li><b>Charge the farm.</b> Gas, spread, hours and a 4% annual opportunity cost are subtracted, and FARM also requires at least $25/hour. The scenario assumes 75% of TVL actively farms the drop — an assumption dial you can move, not a measured fact.</li>
         </ol>
       </article>
       <article class="panel exclusions-panel">

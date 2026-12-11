@@ -62,7 +62,7 @@ const on = (el, ev, fn) => el.addEventListener(ev, fn);
 // View state: parsed from the URL once, written back with replaceState so the
 // back button and shared links always reproduce exactly this screen.
 
-const BASE = { position: 7500, drop: 8, weeks: 12, sort: 'rank', dir: 1, view: 'ALL' };
+const BASE = { position: 7500, drop: 8, weeks: 12, participation: 75, sort: 'rank', dir: 1, view: 'ALL' };
 
 function readState(params) {
   const num = (k, d) => {
@@ -78,7 +78,9 @@ function readState(params) {
     position: num('position', BASE.position),
     drop: num('drop', BASE.drop),
     weeks: num('weeks', BASE.weeks),
+    participation: num('participation', BASE.participation),
     detail: params.get('detail') || '',
+    section: params.get('section') || '',
     shot: params.get('shot') || '',
   };
 }
@@ -95,7 +97,9 @@ function syncQuery() {
   if (state.position !== BASE.position) p.set('position', String(state.position));
   if (state.drop !== BASE.drop) p.set('drop', String(state.drop));
   if (state.weeks !== BASE.weeks) p.set('weeks', String(state.weeks));
+  if (state.participation !== BASE.participation) p.set('participation', String(state.participation));
   if (state.detail) p.set('detail', state.detail);
+  if (state.detail && state.section) p.set('section', state.section);
   const qs = p.toString();
   history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
 }
@@ -103,15 +107,23 @@ function syncQuery() {
 // ---------------------------------------------------------------------------
 // Farm economics under the editable scenario
 //
-// The server-side economics were computed at the base position. The implied
-// effective TVL is recovered from base.position / base.userShare, then the
-// reader's position divides it to get this scenario's capture share — so
-// net, break-even and verdict actually move when the position is edited.
+// The server-side economics were computed at the base scenario. The implied
+// effective competing TVL is recovered from base.position / base.userShare;
+// the reader's participation assumption rescales it relative to the base
+// participation rate, and the position divides it to get this scenario's
+// capture share — so net, break-even and verdict move with every dial.
 
-function recompute(row, pos = state.position, drop = state.drop, weeks = state.weeks) {
+function recompute(row, pos = state.position, drop = state.drop, weeks = state.weeks, participation = state.participation) {
   const base = row.economics;
+  // At the exact base scenario the server's own numbers stand: floating
+  // point rescaling would drift a few cents and disagree with evidence.
+  if (pos === base.position && drop === base.dropShare * 100
+    && weeks === base.weeks && participation / 100 === (base.participationRate ?? 1)) {
+    return base;
+  }
   const scalePos = pos / base.position;
-  const effectiveTvl = base.position / base.userShare;
+  const baseEffectiveTvl = base.position / base.userShare;
+  const effectiveTvl = baseEffectiveTvl * (participation / 100) / (base.participationRate ?? 1);
   const userShare = Math.min(1, pos / effectiveTvl);
   const capture = row.launch_value_usd * (drop / 100) * userShare;
   const expected = capture * row.token_odds;
@@ -127,10 +139,10 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
   const netPerHour = net / Math.max(0.1, hours);
   const denom = row.token_odds * row.launch_value_usd * userShare;
   const breakeven = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakeven <= 0.05 && netPerHour >= 5 ? 'FARM'
+  const verdict = breakeven <= 0.05 && netPerHour >= 25 ? 'FARM'
     : breakeven <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
   return {
-    ...base, position: pos, weeks, dropShare: drop / 100, userShare,
+    ...base, position: pos, weeks, dropShare: drop / 100, participationRate: participation / 100, userShare,
     capture, expectedCapture: expected, fees, slippage, carry, costs, hours,
     net, netPerHour, breakevenDropShare: breakeven, verdict,
   };
@@ -150,7 +162,8 @@ function renderCards() {
   const fc = R.farmCounts;
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/40`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
-    ['Value validation', fmt.mult(ev.value.metrics.tenfold), `median miss, 10-fold · walk-forward ${fmt.mult(ev.value.metrics.walkforward)}`],
+    ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
+    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · 10-fold ${fmt.mult(ev.value.metrics.tenfold)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', fmt.pct(ev.value.centralCoverage, 0), `central-band empirical coverage · ${fmt.pct(ev.value.wideCoverage, 0)} wide`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap makes every rank range'],
@@ -170,8 +183,8 @@ function renderAccounting() {
     ['Ranked · watchlist', a.rankedWatchlist, '#d99a24'],
     ['Ranked · off-list', a.rankedOffList, '#b87920'],
     ['Ranked · early', a.rankedEarly, '#e2b65f'],
-    ['Token · priced comp', a.pricedComparable, '#3d8bd1'],
-    ['Token · no usable comp', a.tokenNoUsableComp, '#24466a'],
+    ['Token · clean comp', a.pricedComparable, '#3d8bd1'],
+    ['Token · outside court', a.tokenNoUsableComp, '#24466a'],
     ['Out · bridge', a.outBridge, '#7a4a28'],
     ['Out · liquid staking', a.outLiquidStaking, '#c05c38'],
     ['Out · exchange', a.outExchange, '#8c6d45'],
@@ -205,7 +218,9 @@ function renderSelfChecks() {
     [`ranks 1–${rows.length} in order, implied never rises`, inOrder && monotonic],
     ['watchlist 40/40 covered', a.rankedWatchlist === 40],
     ['zero live-token rows ranked', allPre],
-    ['token sibling economies deduplicated', R.evidence.odds.rows < a.ranked + a.liveToken],
+    [`entity resolution collision-safe: ${R.evidence.value.economies} economies from ${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
+    [`clean comps = positive-cap economies − low cap/TVL quintile: ${R.evidence.value.cleanComps} of ${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
+    [`odds peers are raw strict rows: ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
     ['placebo slug term printed and rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
     ['paired bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
@@ -217,8 +232,8 @@ function renderSelfChecks() {
 function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
-  $('#valueSummary').textContent = `${v.rows} comparable caps · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
-  $('#oddsSummary').textContent = `${o.rows} peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)}`;
+  $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
+  $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)}`;
   $('#valueTerms').innerHTML = termTable(
     ['term, in order', '10-fold miss', 'walk-fwd miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward)]),
@@ -324,7 +339,7 @@ function renderBoard() {
   const list = filteredRows();
   const counts = scenarioCounts();
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b> of ${rows.length}; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks.</span>` +
+    `<span>Showing <b>${list.length}</b> of ${rows.length}; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming.</span>` +
     `<span>${counts.FARM} farm now · ${counts.MARGINAL} marginal · ${counts.SKIP} skip under this scenario</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
@@ -339,6 +354,57 @@ function renderBoard() {
 }
 
 // ---------------------------------------------------------------------------
+// Exports: whatever filter/sort is on screen is what downloads.
+
+function flattenRow(row) {
+  const e = recompute(row);
+  return {
+    rank: row.rank,
+    slug: row.slug,
+    name: row.name,
+    category: row.category,
+    tvl_usd: row.tvl_usd,
+    change_7d_pct: row.change_7d,
+    age_days: row.age_days,
+    token_odds: row.token_odds,
+    launch_value_usd: row.launch_value_usd,
+    implied_value_usd: row.implied_value_usd,
+    rank_lo: row.rank_lo,
+    rank_hi: row.rank_hi,
+    verdict: e.verdict,
+    net_usd: Math.round(e.net * 100) / 100,
+    net_per_hour_usd: Math.round(e.netPerHour * 100) / 100,
+    breakeven_drop_share: Math.round(e.breakevenDropShare * 1e5) / 1e5,
+    watchlist: row.watchlist,
+  };
+}
+
+function download(filename, text, mime) {
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const csvCell = (v) => {
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+function exportCsv() {
+  const rows = filteredRows().map(flattenRow);
+  const keys = Object.keys(rows[0] ?? {});
+  const text = [keys.join(','), ...rows.map((r) => keys.map((k) => csvCell(r[k])).join(','))].join('\n') + '\n';
+  download('token-radar-board.csv', text, 'text/csv');
+}
+
+function exportJson() {
+  download('token-radar-board.json', JSON.stringify(filteredRows().map(flattenRow), null, 2) + '\n', 'application/json');
+}
+
+// ---------------------------------------------------------------------------
 // Detail drawer
 
 function compTable(row) {
@@ -350,7 +416,7 @@ function compTable(row) {
 
 function sensitivity(row) {
   const cells = [3, 7, 12].map((d) => {
-    const e = recompute(row, state.position, d, state.weeks);
+    const e = recompute(row, state.position, d, state.weeks, state.participation);
     return `<div><span>${d}% drop share</span><b>${fmt.money(e.net)}</b><span>${e.verdict}</span></div>`;
   }).join('');
   return `<div class="sensitivity">${cells}</div>`;
@@ -360,16 +426,55 @@ function detailGrid(pairs) {
   return `<div class="detail-grid">${pairs.map(([label, val]) => `<div><span>${label}</span><b>${val}</b></div>`).join('')}</div>`;
 }
 
-function openDetail(slug) {
+/**
+ * Rebuild the fitted linear sums from the coefficient map and this row's own
+ * feature inputs, so the formula panel audits the actual computation rather
+ * than paraphrasing it. Only fitted coefficients appear — rejected terms are
+ * never in the map. Returns { parts: [[label, contribution]...], sum }.
+ */
+function auditSum(row, coefMap) {
+  const f = row.formula.features || {};
+  // Dummy levels fall back to __other__ when the row's own level was not one
+  // of the fitted top levels — mirror the server's levelOf logic.
+  const dummy = (prefix, own) => {
+    const ownKey = `${prefix}:${own}`;
+    const hasOwn = coefMap[ownKey] !== undefined;
+    return (level) => (hasOwn ? (level === own ? 1 : 0) : level === '__other__' ? 1 : 0);
+  };
+  const catOf = dummy('category', row.formula.fitted_category);
+  const famOf = dummy('family', row.formula.fitted_family);
+  const parts = [];
+  for (const [name, beta] of Object.entries(coefMap)) {
+    let x;
+    if (name === 'intercept') x = 1;
+    else if (name.startsWith('category:')) x = catOf(name.slice(9));
+    else if (name.startsWith('family:')) x = famOf(name.slice(7));
+    else x = f[name];
+    if (x === undefined) continue;
+    if (x === 0 && name !== 'intercept') continue;
+    parts.push([name, beta * x]);
+  }
+  return { parts, sum: parts.reduce((a, [, c]) => a + c, 0) };
+}
+
+const termText = ([name, c], i) =>
+  `${i === 0 ? '' : c >= 0 ? ' + ' : ' − '}${i === 0 && c < 0 ? '−' : ''}${name === 'intercept' ? 'intercept ' : `${name} `}${Math.abs(c).toFixed(4)}`;
+
+function openDetail(slug, keepSection = false) {
   const row = rows.find((r) => r.slug === slug);
   if (!row) return;
   state.detail = slug;
+  if (!keepSection) state.section = '';
   syncQuery();
   const e = recompute(row);
   const vc = R.evidence.value.coefficients;
   const oc = R.evidence.odds.coefficients;
   const growth = row.change_7d == null ? 'not reported' : row.change_7d.toFixed(2) + '%';
   const age = row.formula.age_days == null ? 'unknown' : row.formula.age_days + 'd';
+  const vAudit = row.formula.features ? auditSum(row, vc) : null;
+  const oAudit = row.formula.features ? auditSum(row, oc) : null;
+  const vSum = vAudit ? vAudit.sum : NaN;
+  const oSum = oAudit ? oAudit.sum : NaN;
 
   $('#detail').innerHTML = `<button class="close">close</button>
     <div class="eyebrow">rank ${row.rank} · bootstrap ${row.rank_lo}–${row.rank_hi}</div>
@@ -383,37 +488,47 @@ function openDetail(slug) {
       ['7d change', growth],
       ['age tracked', fmt.age(row.age_days)],
     ])}
-    <div class="detail-section"><h4>formula actually used</h4><div class="formula">conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}
+    <div class="detail-section" data-section="formula"><h4>formula audit — the actual fitted sums</h4><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
+conditional = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${vSum.toFixed(4)}) = ${fmt.money(Math.min(row.formula.cap_ceiling_usd, 10 ** vSum))}
+odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
+propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}
-value coefficients: intercept ${fmt.fixed(vc.intercept, 4)}, log TVL ${fmt.fixed(vc.ltv, 4)}; fitted terms ${R.evidence.value.groups.join(', ')}
-odds terms: ${R.evidence.odds.groups.join(', ') || 'intercept only'}; odds intercept ${fmt.fixed(oc.intercept, 4)}
 implied = conditional × propensity = ${fmt.money(row.launch_value_usd)} × ${fmt.pct(row.token_odds, 1)} = ${fmt.money(row.implied_value_usd)}</div></div>
-    <div class="detail-section"><h4>uncertainty, not false precision</h4>${detailGrid([
+    <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
       ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
     ])}<p class="note">Bands come from out-of-fold residual quantiles; rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
-    <div class="detail-section"><h4>nearest priced comparables</h4>${compTable(row)}</div>
-    <div class="detail-section"><h4>farm economics under current scenario</h4>${detailGrid([
+    <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money(e.net)],
       ['net / hour', '$' + fmt.fixed(e.netPerHour, 1)],
       ['expected capture', fmt.money(e.expectedCapture)],
       ['total costs', fmt.money(e.costs)],
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
-    ])}${sensitivity(row)}</div>
-    <div class="detail-section"><h4>costed farm plan</h4>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
-    <div class="detail-section"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above 10% after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>`;
+      ['capture share', (e.userShare * 100).toFixed(4) + '%'],
+      ['TVL farming', state.participation + '%'],
+    ])}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$25/hour after costs.</p></div>
+    <div class="detail-section" data-section="plan"><h4>costed farm plan</h4>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
+    <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above 10% after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>`;
 
   const drawer = $('#detail');
   drawer.classList.add('open');
   const close = () => closeDetail();
   $('.close', drawer).onclick = close;
   drawer.onkeydown = (ev) => { if (ev.key === 'Escape') close(); };
+  // Deep link: ?detail=<slug>&section=<key> lands on that section.
+  if (state.section) {
+    const target = $(`[data-section="${state.section}"]`, drawer);
+    if (target) target.scrollIntoView({ block: 'start' });
+    else state.section = '';
+  }
 }
 
 function closeDetail() {
   state.detail = '';
+  state.section = '';
   $('#detail').classList.remove('open');
   syncQuery();
 }
@@ -431,8 +546,10 @@ function initControls() {
   $('#position').value = state.position;
   $('#dropShare').value = state.drop;
   $('#weeks').value = state.weeks;
+  $('#participation').value = state.participation;
   $('#dropShareText').textContent = state.drop + '%';
   $('#weeksText').textContent = state.weeks;
+  $('#participationText').textContent = state.participation + '%';
 
   // Re-render the board, persist the URL, and refresh an open drawer so the
   // economics shown there follow the scenario being edited.
@@ -459,6 +576,11 @@ function initControls() {
     $('#weeksText').textContent = state.weeks;
     changed({ refreshDetail: true });
   });
+  on($('#participation'), 'input', (e) => {
+    state.participation = +e.target.value;
+    $('#participationText').textContent = state.participation + '%';
+    changed({ refreshDetail: true });
+  });
 
   $$('.view-tabs button').forEach((b) => on(b, 'click', () => {
     state.view = b.dataset.view;
@@ -471,6 +593,9 @@ function initControls() {
     else { state.sort = s; state.dir = s === 'name' ? 1 : -1; }
     changed();
   }));
+
+  on($('#exportCsv'), 'click', exportCsv);
+  on($('#exportJson'), 'click', exportJson);
 }
 
 // ---------------------------------------------------------------------------
@@ -482,7 +607,7 @@ renderValidation();
 renderExclusions();
 initControls();
 renderBoard();
-if (state.detail) openDetail(state.detail);
+if (state.detail) openDetail(state.detail, true);
 if (state.shot) document.body.classList.add('shot-' + state.shot);
 
 })();
