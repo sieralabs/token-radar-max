@@ -653,9 +653,11 @@ function openDetail(slug, keepSection = false) {
   const oAudit = row.formula.features ? auditSum(row, oc) : null;
   const vSum = vAudit ? vAudit.sum : NaN;
   const oSum = oAudit ? oAudit.sum : NaN;
+  const bestFarm = rows.filter((r) => recompute(r).verdict === 'FARM').sort((a, b) => a.rank - b.rank)[0];
+  const farmLead = bestFarm?.slug === row.slug ? ' · highest-ranked FARM' : '';
 
   $('#detail').innerHTML = `<button class="close">close</button>
-    <div class="eyebrow">rank ${row.rank} · bootstrap ${row.rank_lo}–${row.rank_hi}</div>
+    <div class="eyebrow">rank ${row.rank} · bootstrap ${row.rank_lo}–${row.rank_hi}${farmLead}</div>
     <h2>${esc(row.name)}</h2>
     <div class="detail-sub">${esc(row.slug)} · ${esc(row.category || 'uncategorized')} · ${esc(row.chains.join(', ') || 'chain n/a')} · ${row.watchlist ? 'watchlist' : 'off-watchlist'}</div>
     ${detailGrid([
