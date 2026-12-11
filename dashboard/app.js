@@ -174,6 +174,35 @@ function renderCards() {
     .join('');
 }
 
+/** Human-readable label for a fitted value term in the judge-note equation. */
+const TERM_LABELS = {
+  intercept: '', ltv: '(log10 TVL − 7)', ltv2: 'size²/4', growth: '7d growth',
+  growthPos: 'growth⁺', growthNeg: 'growth⁻', growthMissing: 'growth n/a',
+  ageLog: 'log-age code', ageSqrt: 'sqrt-age code', ageMissing: 'age n/a',
+  chainz: 'chain-count code', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
+  familyToken: 'sibling-token flag', yieldFamilyCategory: 'yield-venue flag', slugz: 'slug-len code',
+};
+
+/** Render the fitted value equation from the actual coefficient map. */
+function renderFittedEquation() {
+  const el = $('#fittedEq');
+  if (!el) return;
+  const coef = R.evidence.value.coefficients;
+  const terms = [];
+  let catCount = 0;
+  let famCount = 0;
+  for (const [name, beta] of Object.entries(coef)) {
+    if (name.startsWith('category:')) { catCount++; continue; }
+    if (name.startsWith('family:')) { famCount++; continue; }
+    if (name === 'intercept') { terms.push(beta.toFixed(4)); continue; }
+    const label = TERM_LABELS[name] ?? name;
+    terms.push((beta < 0 ? '− ' : '+ ') + Math.abs(beta).toFixed(4) + '×' + label);
+  }
+  if (catCount) terms.push(`+ shrunk category effects (Σβ·1[cat], ${catCount} levels)`);
+  if (famCount) terms.push(`+ shrunk family effects (${famCount} levels)`);
+  el.innerHTML = `Fitted conditional log10 cap = <code>${esc(terms.join(' '))}</code>, capped at the clean-comps 80th percentile; then multiplied by launch odds.`;
+}
+
 function renderAccounting() {
   const a = R.accounting;
   $('#asof').textContent = 'snapshot ' + R.as_of;
@@ -430,7 +459,7 @@ function detailGrid(pairs) {
  * Rebuild the fitted linear sums from the coefficient map and this row's own
  * feature inputs, so the formula panel audits the actual computation rather
  * than paraphrasing it. Only fitted coefficients appear — rejected terms are
- * never in the map. Returns { parts: [[label, contribution]...], sum }.
+ * never in the map. Returns { parts: [[name, beta, x, contribution]...], sum }.
  */
 function auditSum(row, coefMap) {
   const f = row.formula.features || {};
@@ -452,13 +481,26 @@ function auditSum(row, coefMap) {
     else x = f[name];
     if (x === undefined) continue;
     if (x === 0 && name !== 'intercept') continue;
-    parts.push([name, beta * x]);
+    parts.push([name, beta, x, beta * x]);
   }
-  return { parts, sum: parts.reduce((a, [, c]) => a + c, 0) };
+  return { parts, sum: parts.reduce((a, p) => a + p[3], 0) };
 }
 
-const termText = ([name, c], i) =>
-  `${i === 0 ? '' : c >= 0 ? ' + ' : ' − '}${i === 0 && c < 0 ? '−' : ''}${name === 'intercept' ? 'intercept ' : `${name} `}${Math.abs(c).toFixed(4)}`;
+/**
+ * One term in standard linear-equation notation: the separator carries the
+ * coefficient's sign, the coefficient is printed as a magnitude, and the
+ * coded input is signed in parentheses — e.g. "+ 2.9144×(−0.0523) [growth]"
+ * or "− 0.2876×1 [family:x]" — so the printed sum is exactly what was fitted.
+ */
+const termText = ([name, beta, x], i) => {
+  const isInt = name === 'intercept';
+  const c = beta * x;
+  const sign = i === 0 ? (c < 0 ? '−' : '') : c < 0 ? ' − ' : ' + ';
+  const body = isInt
+    ? `${Math.abs(beta).toFixed(4)}`
+    : `${Math.abs(beta).toFixed(4)}×${x < 0 ? `(−${Math.abs(x).toFixed(4)})` : x.toFixed(4)}`;
+  return `${sign}${body} [${name}]`;
+};
 
 function openDetail(slug, keepSection = false) {
   const row = rows.find((r) => r.slug === slug);
@@ -493,6 +535,7 @@ conditional = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${vSum.toFix
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}
+feature coding: ltv=log10(TVL)−7 · growth=7d change as decimal, clamped to [−0.8, 1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · familyToken/ownChain/yieldFamilyCategory are 0–1 flags · slugz=(slug length−12)/10
 implied = conditional × propensity = ${fmt.money(row.launch_value_usd)} × ${fmt.pct(row.token_odds, 1)} = ${fmt.money(row.implied_value_usd)}</div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
@@ -601,6 +644,7 @@ function initControls() {
 // ---------------------------------------------------------------------------
 // Boot
 
+renderFittedEquation();
 renderCards();
 renderAccounting();
 renderValidation();

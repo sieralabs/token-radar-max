@@ -93,7 +93,7 @@ The cap ceiling is the 80th percentile of **${ev.value.cleanComps} clean compara
 
 ## Value-term tournament
 
-A term is kept only when deterministic ten-fold validation and the time-ordered walk-forward both improve by at least 0.5%. The placebo is never allowed to be kept even if random folds like it.
+Forward-greedy tournament: starting from the size-only core, each step tries every remaining non-placebo term against the selected set and keeps the one that improves both deterministic ten-fold validation and the time-ordered walk-forward by at least 0.5% with the largest combined gain. Rejected rows below are trials against the final selected model, not the fixed order they were listed in. The placebo is always tested against the final model and never kept, even if the folds like it.
 
 | term | 10-fold median miss | walk-forward median miss | decision |
 |---|---:|---:|---|

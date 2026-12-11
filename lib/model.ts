@@ -340,23 +340,56 @@ const ODDS_TERMS: { id: string; label: string }[] = [
   { id: 'placebo', label: 'placebo: slug length' },
 ];
 
+/**
+ * Forward-greedy term tournament: at each step every remaining candidate is
+ * tried against the selected set, and the candidate improving BOTH ten-fold
+ * and walk-forward by at least 0.5% with the largest combined relative gain
+ * is kept (ties break on VALUE_TERMS order). This removes the order bias of
+ * a fixed sequence: a term that helps against the current model is admitted
+ * no matter where it sits in the list. The placebo is evaluated once against
+ * the final model and rejected even when the folds happen to like it.
+ */
 function selectValueModel(rows: Row[], caps: number[]) {
   const table: { term: string; tenfold: number; walkforward: number; decision: string; note?: string }[] = [];
   const flat = evalValueGroups(rows, caps, new Set());
   table.push({ term: 'flat median multiple', tenfold: flat.tenfold, walkforward: flat.walkforward, decision: 'baseline' });
   const size = evalValueGroups(rows, caps, new Set(['size']));
   table.push({ term: 'size curve, log TVL', tenfold: size.tenfold, walkforward: size.walkforward, decision: 'core, kept' });
-  let current = new Set<string>(['size']);
+  const current = new Set<string>(['size']);
   let best: ValueMetrics = { tenfold: size.tenfold, walkforward: size.walkforward };
-  for (const term of VALUE_TERMS) {
-    const trialSet = new Set([...current, term.id]);
-    const trial = evalValueGroups(rows, caps, trialSet);
-    let keep = trial.tenfold < best.tenfold * 0.995 && trial.walkforward < best.walkforward * 0.995;
-    let note: string | undefined;
-    if (term.id === 'placebo') { keep = false; note = 'must not help'; }
-    if (keep) { current = trialSet; best = { tenfold: trial.tenfold, walkforward: trial.walkforward }; }
-    table.push({ term: term.label, tenfold: trial.tenfold, walkforward: trial.walkforward, decision: keep ? 'kept' : 'rejected', note });
+  const remaining = VALUE_TERMS.filter((t) => t.id !== 'placebo');
+  const finalTrial = new Map<string, ValueMetrics>();
+  const qualifies = (t: ValueMetrics) => t.tenfold < best.tenfold * 0.995 && t.walkforward < best.walkforward * 0.995;
+  const gain = (t: ValueMetrics) =>
+    (best.tenfold - t.tenfold) / best.tenfold + (best.walkforward - t.walkforward) / best.walkforward;
+  for (let step = 1; remaining.length > 0; step++) {
+    let winner = -1;
+    let winnerMetrics: ValueMetrics | null = null;
+    let winnerGain = -Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const trial = evalValueGroups(rows, caps, new Set([...current, remaining[i]!.id]));
+      finalTrial.set(remaining[i]!.id, { tenfold: trial.tenfold, walkforward: trial.walkforward });
+      if (!qualifies(trial)) continue;
+      const g = gain(trial);
+      if (g > winnerGain + 1e-12) {
+        winner = i;
+        winnerMetrics = { tenfold: trial.tenfold, walkforward: trial.walkforward };
+        winnerGain = g;
+      }
+    }
+    if (winner < 0) break;
+    const term = remaining.splice(winner, 1)[0]!;
+    current.add(term.id);
+    best = winnerMetrics!;
+    table.push({ term: term.label, tenfold: best.tenfold, walkforward: best.walkforward, decision: 'kept', note: `forward greedy, step ${step}` });
   }
+  for (const term of remaining) {
+    const t = finalTrial.get(term.id)!;
+    table.push({ term: term.label, tenfold: t.tenfold, walkforward: t.walkforward, decision: 'rejected', note: 'trial vs final model' });
+  }
+  const placebo = VALUE_TERMS.find((t) => t.id === 'placebo')!;
+  const p = evalValueGroups(rows, caps, new Set([...current, 'placebo']));
+  table.push({ term: placebo.label, tenfold: p.tenfold, walkforward: p.walkforward, decision: 'rejected', note: 'must not help' });
   return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
 }
 

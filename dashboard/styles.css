@@ -11,6 +11,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .hero{display:grid;grid-template-columns:1fr 350px;gap:18px;margin:18px 0}.hero-copy,.judge-note,.panel,.cards article{background:rgba(255,253,245,.9);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
 .hero-copy{padding:24px 28px;background:linear-gradient(135deg,rgba(255,253,245,.96),rgba(240,232,207,.88))}.hero-copy p{font-size:16px;color:#39423e;max-width:850px;margin:0}.hero-copy code{font-weight:800;color:var(--navy);background:#eee4c7;padding:2px 6px;border-radius:7px}
 .judge-note{padding:20px;border-left:7px solid var(--gold);display:flex;flex-direction:column;gap:8px}.judge-note b{text-transform:uppercase;letter-spacing:.1em;font-size:12px;color:var(--orange)}.judge-note span{font-size:14px;color:#38423f}
+.judge-note code{background:#eee4c7;padding:1px 4px;border-radius:5px;font-size:.92em;color:var(--navy);font-weight:700}
 .judge-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}.judge-links a{font-size:11px;font-weight:800;color:var(--navy);background:#f0e7cf;border:1px solid #d9cb9f;border-radius:999px;padding:3px 10px;text-decoration:none}.judge-links a:hover{background:#e7dbb8}
 .cards{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:16px 0}.cards article{padding:15px 16px;min-height:112px;box-shadow:none}.cards .label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:800}.cards .big{font-size:25px;font-weight:850;letter-spacing:-.04em;margin:4px 0;color:var(--navy)}.cards .small{font-size:12px;color:var(--muted)}
 .panel{padding:18px;margin:14px 0}.panel-title{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:12px}.panel-title span{font-size:12px;color:var(--muted);font-weight:700}.note{font-size:12px;color:var(--muted);margin:9px 0 0}.accounting-bar{height:28px;border-radius:9px;overflow:hidden;display:flex;border:1px solid #c9bfa8;background:#eee}.accounting-bar div{height:100%}.legend-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px 14px;margin-top:10px}.legend-grid div{font-size:12px;color:#4b5550}.swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.legend-grid b{float:right;color:var(--ink)}
@@ -29,49 +30,61 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-board .board-panel{margin-top:0}
 .shot-validation .hero,.shot-validation .cards,.shot-validation .accounting,.shot-validation .board-panel,.shot-validation .method-grid{display:none}
 
-/* shot-cover: a 1280x900 evidence cover. Same DOM, compacted — only the
-   method/footer are removed; board rows beyond the sixth are hidden
-   visually, never taken out of the DOM. */
-.shot-cover .method-grid,.shot-cover footer,.shot-cover .toolbar{display:none}
-.shot-cover .shell{padding:10px 0 14px}
-.shot-cover .topbar{margin-bottom:8px}
-.shot-cover h1{font-size:30px}
-.shot-cover .asof{font-size:11px}
-.shot-cover .hero{grid-template-columns:1fr 340px;gap:10px;margin:8px 0}
-.shot-cover .hero-copy{padding:12px 16px}
-.shot-cover .hero-copy h2{font-size:21px;margin-bottom:5px}
-.shot-cover .hero-copy p{font-size:12px;max-width:none}
-.shot-cover .judge-note{padding:10px 12px;border-left-width:5px;gap:5px}
-.shot-cover .judge-note span{font-size:11px;line-height:1.35}
-.shot-cover .judge-links a{font-size:10px;padding:2px 8px}
-.shot-cover .cards{grid-template-columns:repeat(7,1fr);gap:7px;margin:8px 0}
-.shot-cover .cards article{padding:8px 10px;min-height:0}
-.shot-cover .cards .big{font-size:18px;margin:2px 0}
-.shot-cover .cards .small{font-size:10px;line-height:1.3}
-.shot-cover .panel{padding:10px 12px;margin:8px 0}
-.shot-cover .panel-title{margin-bottom:6px}
-.shot-cover h3{font-size:15px}
-.shot-cover .accounting-bar{height:18px}
-.shot-cover .legend-grid{gap:3px 10px;margin-top:5px}
-.shot-cover .legend-grid div{font-size:10px}
-.shot-cover .checks{gap:5px;margin-top:6px}
-.shot-cover .check{font-size:10px;padding:2px 7px}
-.shot-cover .note{font-size:10px;margin-top:5px}
-.shot-cover .mini-table th{font-size:9px;padding:4px 6px}
-.shot-cover .mini-table td{font-size:10px;padding:3px 6px}
-.shot-cover .validation-grid{gap:8px}
-.shot-cover .board-panel{padding-top:8px}
-.shot-cover .board-head .eyebrow{font-size:9px}
-.shot-cover .board-meta{font-size:10px;margin:4px 2px 5px}
+/* shot-cover: a 1280x1280 evidence cover. Same DOM and data, compacted —
+   the hero copy, method and footer are removed and board rows beyond the
+   visible set are hidden visually, never taken out of the DOM. */
+.shot-cover .hero-copy,.shot-cover .method-grid,.shot-cover footer,.shot-cover .toolbar{display:none}
+.shot-cover .shell{padding:8px 0 10px}
+.shot-cover .topbar{margin-bottom:4px}
+.shot-cover h1{font-size:26px}
+.shot-cover .asof{font-size:10px}
+.shot-cover .hero{display:block;margin:4px 0}
+.shot-cover .judge-note{padding:6px 12px;border-left-width:4px;display:flex;flex-direction:row;align-items:center;gap:14px}
+.shot-cover .judge-note b{white-space:nowrap}
+.shot-cover .judge-note span{font-size:10.5px;line-height:1.25}
+.shot-cover .judge-links{margin-left:auto;flex-wrap:nowrap}
+.shot-cover .judge-links a{font-size:10px;padding:2px 8px;white-space:nowrap}
+.shot-cover .cards{grid-template-columns:repeat(7,1fr);gap:7px;margin:6px 0}
+.shot-cover .cards article{padding:6px 9px;min-height:0}
+.shot-cover .cards .label{font-size:9px}
+.shot-cover .cards .big{font-size:16px;margin:1px 0}
+.shot-cover .cards .small{font-size:9px;line-height:1.25}
+.shot-cover .panel{padding:7px 10px;margin:5px 0}
+.shot-cover .panel-title{margin-bottom:4px}
+.shot-cover h3{font-size:13px;white-space:nowrap}
+.shot-cover .panel-title span{font-size:9.5px}
+.shot-cover .accounting-bar{height:16px}
+.shot-cover .legend-grid{gap:2px 10px;margin-top:4px}
+.shot-cover .legend-grid div{font-size:9px}
+.shot-cover .checks{gap:4px;margin-top:4px}
+.shot-cover .check{font-size:9px;padding:2px 6px}
+.shot-cover #offlistNote{display:none}
+.shot-cover .note{font-size:9px;margin-top:4px}
+.shot-cover .validation-grid{gap:8px;margin-top:0}
+.shot-cover .validation-grid .panel .note{display:none}
+.shot-cover .mini-table th{font-size:8.5px;padding:2px 5px}
+.shot-cover .mini-table td{font-size:9.5px;padding:1.5px 5px}
+.shot-cover .board-panel{padding-top:6px;margin-bottom:0}
+.shot-cover .board-head .eyebrow{font-size:8.5px}
+.shot-cover .board-head h3{font-size:13px}
+.shot-cover .board-tools{flex-direction:row;align-items:center;gap:8px}
+.shot-cover .export-btns button{font-size:9px;padding:2px 8px}
+.shot-cover .view-tabs button{padding:4px 10px;font-size:10px}
+.shot-cover .board-meta{font-size:9.5px;margin:3px 2px 4px}
 .shot-cover .board-wrap{max-height:none}
 .shot-cover .board-table{min-width:0;font-size:10px}
-.shot-cover .board-table th{padding:5px 5px;font-size:8.5px}
-.shot-cover .board-table td{padding:4px 5px}
-.shot-cover .board-table tbody tr:nth-child(n+7){display:none}
-.shot-cover .rank-range{font-size:8.5px}
-.shot-cover .protocol b{font-size:10.5px}
-.shot-cover .protocol span{font-size:8.5px}
-.shot-cover .badge{font-size:8px}
-.shot-cover .rangelabel{font-size:8.5px}
-.shot-cover .netline{font-size:8.5px}
+.shot-cover .board-table th{padding:4px 5px;font-size:8px}
+.shot-cover .board-table td{padding:2.5px 5px;line-height:1.22}
+.shot-cover .board-table tbody tr:nth-child(n+12){display:none}
+.shot-cover .rank-range{font-size:8px}
+.shot-cover .protocol b{font-size:10px}
+.shot-cover .protocol span{font-size:8px}
+.shot-cover .badges{margin-top:1px}
+.shot-cover .badge{font-size:7.5px;padding:0 4px}
+.shot-cover .oddbar{margin-top:2px}
+.shot-cover .rangebox{min-width:150px}
+.shot-cover .rangelabel{font-size:8px}
+.shot-cover .rangebar{height:6px;margin-top:2px}
+.shot-cover .netline{font-size:8.5px;line-height:1.3}
+.shot-cover .verdict{padding:2px 5px;font-size:9px}
 .shot-cover .detail{display:none}
