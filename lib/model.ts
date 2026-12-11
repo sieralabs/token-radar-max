@@ -679,10 +679,12 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
   const pos = fmtUsd(econ.position);
   const gas = `$${econ.chainGas.toFixed(2)}`;
   return [
+    `Verify ${row.p.name}'s official app and contract links from its DefiLlama page and the protocol's own official channels before funding anything; never sign unsolicited links or approve unknown spender contracts. Cost: $0, inside the setup budget below.`,
     `Create or choose a fresh wallet on ${econ.chain}; fund it with the ${pos} reference position plus about ${gas} for each transaction. Time: ${profile.setupMinutes} minutes once; expected gas budget about $${econ.fees.toFixed(2)} over the plan.`,
     `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use the full reference position, never dust, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Cap leverage and position risk so a normal market move cannot liquidate the account; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
-    `For ${econ.weeks} weeks, repeat one genuine interaction each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week; record each transaction hash and any points, vault share or account balance.`,
+    `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
+    `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
     `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 10%; otherwise unwind after the token event in two or three transactions. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
 }
