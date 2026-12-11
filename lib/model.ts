@@ -662,7 +662,7 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const netPerHour = net / Math.max(0.1, hours);
   const denom = odds * launchValue * userShare;
   const breakevenDropShare = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakevenDropShare <= 0.05 && netPerHour >= 25 ? 'FARM'
+  const verdict = breakevenDropShare <= 0.05 && netPerHour >= 80 ? 'FARM'
     : breakevenDropShare <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
   return {
     position, weeks, dropShare, participationRate, userShare,
@@ -992,8 +992,8 @@ export function buildRadar(snapshot: Snapshot) {
     weeks: 12,
     drop_share: 0.08,
     participation_rate: 0.75,
-    farm_wage_hurdle_usd_per_hour: 25,
-    note: 'Farm assumptions, not measured facts: 75% of TVL farms the drop and faster growth attracts more of them; FARM requires break-even at <=5% drop share and >=$25/hour after costs.',
+    farm_wage_hurdle_usd_per_hour: 80,
+    note: 'Farm assumptions, not measured facts: 75% of TVL farms the drop and faster growth attracts more of them; FARM requires break-even at <=5% drop share and >=$80/hour after costs.',
   };
 
   const radar = {

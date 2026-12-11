@@ -139,7 +139,7 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
   const netPerHour = net / Math.max(0.1, hours);
   const denom = row.token_odds * row.launch_value_usd * userShare;
   const breakeven = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakeven <= 0.05 && netPerHour >= 25 ? 'FARM'
+  const verdict = breakeven <= 0.05 && netPerHour >= 80 ? 'FARM'
     : breakeven <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
   return {
     ...base, position: pos, weeks, dropShare: drop / 100, participationRate: participation / 100, userShare,
@@ -685,7 +685,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['TVL farming', state.participation + '%'],
-    ])}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$25/hour after costs.</p></div>
+    ])}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
       ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
