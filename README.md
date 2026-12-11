@@ -4,7 +4,16 @@
 [![rank](https://make.fun/badge/token-radar-01/sieralabs/token-radar-max/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/sieralabs/token-radar-max/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Evidence-first token launch radar for the make.fun token-radar-01 bounty. `main.ts` reads the sealed DefiLlama snapshot, resolves token rows into economies with collision-safe rules (identical gecko ids merge; a shared ticker merges only with non-conflicting gecko ids plus slug-name evidence), then fits a Huber-ridge value curve on a clean comparable court — positive-cap economies minus the lowest cap/TVL quintile — and a logistic token-odds model on raw individual strict peer rows. Terms are admitted by deterministic 10-fold and walk-forward tournaments (a slug-length placebo is forced in and must lose), ranks come from `implied = conditional value × odds` with out-of-fold value bands and paired-bootstrap rank ranges over 200 refits, and every row carries a participation-aware costed farm plan. The static dashboard audits the fitted sums in each row's detail drawer, filters and sorts the board, exports the current view as CSV/JSON, and recomputes farm economics live under position, drop-share, weeks and participation dials. No dependencies, no network, deterministic output.
+Evidence-first token launch radar for the make.fun token-radar-01 bounty. `main.ts` reads the sealed DefiLlama snapshot, resolves token rows into economies with collision-safe rules (identical gecko ids merge; a shared ticker merges only with non-conflicting gecko ids plus slug-name evidence), then fits a Huber-ridge value curve on a clean comparable court — positive-cap economies minus the lowest cap/TVL quintile — and a logistic token-odds model on raw individual strict peer rows. Terms are admitted by deterministic 10-fold and walk-forward tournaments (a slug-length placebo is forced in and must lose), ranks come from `implied = conditional value × odds` with out-of-fold value bands and paired-bootstrap rank ranges over 200 refits, and every row carries a participation-aware costed farm plan. No dependencies, no network, deterministic output.
+
+The static dashboard is built to be audited visually, not merely asserted:
+
+- each detail view turns the fitted log-linear sum into a valuation ladder, with the exact signed linear audit available underneath;
+- a log-log scatter plots the clean comparable court, the row's conditional fitted curve, and empirical out-of-fold residual bands;
+- token odds show out-of-fold predicted-vs-realized calibration, not only Brier/AUC;
+- nearest priced comparables quote leave-one-out predictions from models refit without that comp;
+- farm views show net after gas, slippage, carry and time, a drop-share/position sensitivity matrix, and an eight-step executable plan;
+- the board filters and sorts, exports the current view as CSV/JSON, and recomputes farm economics live under position, drop-share, weeks and participation dials.
 
 ## Run it
 
