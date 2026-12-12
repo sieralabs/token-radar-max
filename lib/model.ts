@@ -192,7 +192,7 @@ const CONTINUOUS_COLS: Col[] = [
   { name: 'growthMissing', label: 'growth unreported', group: 'growthShape', penalty: 0.05, value: (r) => r.growthMissing },
   { name: 'ageLog', label: 'log age', group: 'age', penalty: 0.05, value: (r) => r.ageLog },
   { name: 'ageSqrt', label: 'square-root age clock', group: 'clock', penalty: 0.05, value: (r) => r.ageSqrt },
-  { name: 'ageMissing', label: 'age unreported', group: 'clock', penalty: 0.05, value: (r) => r.ageMissing },
+  { name: 'ageMissing', label: 'age unreported', group: 'missingData', penalty: 0.05, value: (r) => r.ageMissing },
   { name: 'chainz', label: 'chain count', group: 'chains', penalty: 0.05, value: (r) => r.chainz },
   { name: 'ownChain', label: 'named for its own chain', group: 'ownChain', penalty: 0.05, value: (r) => r.ownChain },
   { name: 'ltvGrowth', label: 'size × growth', group: 'interaction', penalty: 0.05, value: (r) => (r.ltv * r.growth) / 2 },
@@ -589,7 +589,7 @@ const FARM_PROFILES: Record<string, FarmProfile> = {
   'Onchain Capital Allocator': {
     verb: 'allocate to a vault and rebalance lightly', setupMinutes: 25, weeklyMinutes: 7, setupActions: 2, weeklyActions: 1, spread: 0.0012,
     risk: 'manager discretion and withdrawal liquidity',
-    steps: ['allocate the reference position to the flagship vault or allocator product', 'keep the allocation through the full scenario rather than deposit-and-withdraw behaviour', 'review the manager’s reported allocation and exit liquidity'],
+    steps: ['allocate 90–95% of the reference position to the largest active vault or allocator product whose withdrawal terms fit the 12-week scenario; keep the rest liquid', 'keep the allocation through the full scenario rather than deposit-and-withdraw behaviour', 'review the manager’s reported allocation and exit liquidity; if the app offers a harvest, claim or rebalance action, execute one genuine action'],
   },
   Chain: {
     verb: 'run genuine transactions and stake or use the chain', setupMinutes: 30, weeklyMinutes: 10, setupActions: 3, weeklyActions: 2, spread: 0.002,
@@ -683,11 +683,11 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `Verify ${row.p.name}'s official app and contract links from its DefiLlama page and the protocol's own official channels before funding anything; never sign unsolicited links or approve unknown spender contracts. Cost: $0, inside the setup budget below.`,
     `Create or choose a fresh wallet on ${econ.chain}, record the seed phrase offline, and use it only for this farm so exposure stays isolated. Time: inside the ${profile.setupMinutes}-minute setup budget; cost $0.`,
     `Fund the wallet with the ${pos} reference position plus a small gas buffer of about ${gas} per transaction. Expected gas budget over the whole plan: about $${econ.fees.toFixed(2)}.`,
-    `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use the full reference position, never dust, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
+    `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use a meaningful position rather than dust, follow the sizing above, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
-    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 10%; otherwise unwind after the token event in two or three transactions. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
+    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
 }
 

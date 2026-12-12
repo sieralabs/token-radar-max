@@ -272,6 +272,7 @@ function renderSelfChecks() {
     [`clean comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
     [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
     ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
+    ['missing date is not positive evidence', !('ageMissing' in R.evidence.odds.coefficients)],
     ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
     ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
@@ -379,7 +380,7 @@ function rowHtml(row) {
   </tr>`;
 }
 
-const ROW_LIMIT = 120;
+const ROW_LIMIT = 400;
 
 function renderBoard() {
   $$('#boardTable th[data-sort]').forEach((th) => {
@@ -540,21 +541,34 @@ const termText = ([name, beta, x], i) => {
 };
 
 /** Step table: 10^intercept baseline, each fitted term as a multiplicative factor. */
-function ladderHtml(vAudit, capCeiling) {
+function ladderHtml(vAudit, capCeiling, row) {
   const rowsHtml = [];
-  let running = 10 ** vAudit.sum;
   let cur = 1;
+  const termLabel = (name) => ({
+    ltv: 'TVL size',
+    ltv2: 'size curve',
+    chainz: 'chain count',
+    growth: '7-day growth',
+    ageSqrt: 'time without token',
+  })[name] || name;
+  const termEvidence = (name, x) => {
+    if (!row?.formula) return `input ${x.toFixed(4)}`;
+    if (name === 'ltv') return `log10 TVL = ${row.formula.log_tvl.toFixed(2)}`;
+    if (name === 'ltv2') return `ltv²/4 = ${x.toFixed(4)}`;
+    if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → ${x.toFixed(4)}`;
+    return `input ${x.toFixed(4)}`;
+  };
   for (const [name, beta, x, c] of vAudit.parts) {
     if (name === 'intercept') {
       cur = 10 ** c;
-      rowsHtml.push(`<tr><td>baseline</td><td class="num">—</td><td class="num">${fmt.money(cur)}</td><td>intercept ${beta.toFixed(4)}</td></tr>`);
+      rowsHtml.push(`<tr><td>baseline</td><td class="num">—</td><td class="num">${fmt.money(cur)}</td><td>fitted intercept ${beta.toFixed(4)}</td></tr>`);
       continue;
     }
     const before = cur;
     cur = before * 10 ** c;
-    rowsHtml.push(`<tr><td>${esc(name)}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>input ${x.toFixed(4)}</td></tr>`);
+    rowsHtml.push(`<tr><td>${esc(termLabel(name))}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>${esc(termEvidence(name, x))}</td></tr>`);
   }
-  rowsHtml.push(`<tr class="ladder-cap"><td>cap ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p80 ${fmt.money(capCeiling)}</td></tr>`);
+  rowsHtml.push(`<tr class="ladder-cap"><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p80 ${fmt.money(capCeiling)}</td></tr>`);
   return `<table class="ladder-table"><thead><tr><th>step</th><th class="num">factor</th><th class="num">running</th><th>evidence</th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table>`;
 }
 
@@ -640,7 +654,7 @@ function counterfactualHtml(row, vc, oc, oSum) {
     const dv = vc.ltv * (ltv - f.ltv) + vc.ltv2 * (ltv2 - f.ltv2);
     const dOdds = oc.ltv * (ltv - f.ltv) + oc.growth * (growth - f.growth) + oc.ageSqrt * (ageSqrt - f.ageSqrt);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
-    const odds = clamp01(sig(oSum + dOdds));
+    const odds = Math.min(row.age_days === null ? 0.75 : 1, clamp01(sig(oSum + dOdds)));
     return launch * odds;
   };
   const rowsOut = [];
@@ -707,7 +721,7 @@ function openDetail(slug, keepSection = false) {
       ['7d change', growth],
       ['age tracked', fmt.age(row.age_days)],
     ])}
-    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd) : ''}<div class="detail-grid">${detailGrid([
+    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="detail-grid">${detailGrid([
       ['if token launches', fmt.money(row.launch_value_usd)],
       ['× launch odds', fmt.pct(row.token_odds, 1)],
       ['= implied value', fmt.money(row.implied_value_usd)],

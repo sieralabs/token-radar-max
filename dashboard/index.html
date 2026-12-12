@@ -26,7 +26,7 @@
       </div>
       <div class="judge-note">
         <b>Judge's shortcut</b>
-        <span>Every pre-token protocol is priced by the same refit model: <code>implied value = conditional token value × launch odds</code>. <span id="fittedEq"></span> TVL prices the conditional curve; age and 7-day growth price launch odds — all three required inputs. No hard-coded names or live-token rows; entity resolution is collision-safe. Watchlist 40/40. FARM requires an $80/hour skilled-time hurdle after costs. The placebo term is printed and rejected.</span>
+        <span>Every pre-token protocol is priced by the same refit model: <code>implied value = conditional token value × launch odds</code>. <span id="fittedEq"></span> TVL prices the conditional curve, with chain count as a deployment-span control; age and 7-day growth price launch odds. Every input comes from the snapshot; no hard-coded names or live-token rows, and entity resolution is collision-safe. Watchlist 40/40. FARM requires an $80/hour skilled-time hurdle after costs. The placebo term is printed and rejected.</span>
         <nav class="judge-links" aria-label="evidence quick links">
           <a href="#valuePanel">value tournament</a>
           <a href="#oddsPanel">odds validation</a>
@@ -54,12 +54,12 @@
       <article class="panel" id="valuePanel">
         <div class="panel-title"><h3>Value model — forward greedy tournament</h3><span id="valueSummary"></span></div>
         <div class="table-wrap"><table id="valueTerms" class="mini-table"></table></div>
-        <p class="note">Fitted on clean comparables: collision-safe token economies with a positive cap, lowest cap/TVL quintile dropped. Each step tries every remaining term against the selected set; a term stays only when both deterministic ten-fold and time-ordered walk-forward improve, kept terms shown in selection order. Rejected rows are trials against the final model. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
+        <p class="note">Fitted on clean comparables: collision-safe token economies with a positive cap, lowest cap/TVL quintile dropped. Each step tries every remaining term against the selected set; a term stays only when both deterministic ten-fold and time-ordered walk-forward improve. The p80 ceiling is a no-extrapolation guard outside those validation scores; where it binds, ordering is intentionally mostly odds ordering. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
       </article>
       <article class="panel" id="oddsPanel">
         <div class="panel-title"><h3>Token odds — terms in order</h3><span id="oddsSummary"></span></div>
         <div class="table-wrap"><table id="oddsTerms" class="mini-table"></table></div>
-        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee. Rows with unreported listing dates are capped at 75% central odds rather than rewarded with extreme confidence. Ranks use paired bootstrap refits of the value and odds models.</p>
+        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee. Unreported listing dates use median-age imputation, are capped at 75% central odds, and missingness itself is not a predictor. Ranks use paired bootstrap refits of the value and odds models.</p>
       </article>
     </section>
 
