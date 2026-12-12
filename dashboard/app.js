@@ -381,7 +381,6 @@ function huberFitClient(x, y, penalty, iterations = 4) {
 const YIELD_FAMILY_CATS_CLIENT = new Set(['Yield', 'Yield Aggregator', 'Onchain Capital Allocator', 'Risk Curators', 'Basis Trading']);
 
 function compContinuousValue(comp, name) {
-  if (!comp.features) return NaN;
   const ltv = Math.log10(Math.max(1, comp.tvl_usd)) - 7;
   const g = comp.change_7d == null ? 0 : Math.max(-80, Math.min(120, comp.change_7d)) / 100;
   const actualAge = (() => {
@@ -408,14 +407,14 @@ function compContinuousValue(comp, name) {
     case 'ltvGrowth': return (ltv * g) / 2;
     case 'yieldFamilyCategory': return comp.category !== null && YIELD_FAMILY_CATS_CLIENT.has(comp.category) ? 1 : 0;
     case 'slugz': return (comp.slug.length - 12) / 10;
-    default: return comp.features[name];
+    default: return comp.features ? comp.features[name] : NaN;
   }
 }
 
 function compColumnValue(comp, col, columns) {
   const name = col.name;
   if (name === 'intercept') return 1;
-  if (Object.prototype.hasOwnProperty.call(comp.features ?? {}, name)) return compContinuousValue(comp, name);
+  if (!name.includes(':')) return compContinuousValue(comp, name);
   for (const key of ['category', 'family']) {
     const prefix = `${key}:`;
     if (!name.startsWith(prefix)) continue;
@@ -423,7 +422,8 @@ function compColumnValue(comp, col, columns) {
     const levels = columns.map((c) => c.name)
       .filter((n) => n.startsWith(prefix) && n.slice(prefix.length) !== '__other__')
       .map((n) => n.slice(prefix.length));
-    const actual = levels.includes(comp[key]) ? comp[key] : '__other__';
+    const raw = key === 'category' ? (comp.category ?? 'uncategorized') : comp[key];
+    const actual = levels.includes(raw) ? raw : '__other__';
     return actual === target ? 1 : 0;
   }
   if (name.startsWith('chain:')) return comp.chains.includes(name.slice(6)) ? 1 : 0;
