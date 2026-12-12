@@ -123,8 +123,8 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover .detail{display:none}
 /* cover with an open detail: the drawer becomes a right-hand column beside
    the board — the real detail DOM, just laid out for the capture. */
-.shot-cover.has-detail .detail{display:block;position:fixed;top:56%;left:auto;right:10px;bottom:8px;width:calc(42% - 14px);transform:none;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
-.shot-cover.has-detail .board-panel{width:58%}
+.shot-cover.has-detail .detail{display:block;position:fixed;top:56%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
+.shot-cover.has-detail .board-panel{width:69%}
 .shot-cover.has-detail .board-wrap{overflow:hidden}
 .shot-cover.has-detail .detail h2{font-size:19px;margin-bottom:1px}
 .shot-cover.has-detail .detail-sub{font-size:9.5px;margin-bottom:6px}
@@ -140,3 +140,50 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .sens-matrix th,.shot-cover.has-detail .sens-matrix td{padding:2px 4px;font-size:8.5px}
 .shot-cover.has-detail .coding{display:none}
 .shot-cover.has-detail .detail .close{padding:3px 9px;font-size:10px}
+
+
+/* cover-scale-final: compose at a 1280px layout but capture a native 1024px
+   page. Scaling real text is crisper than server-side bitmap resampling. */
+.shot-cover .shell{width:1280px;margin:0 24px;transform:scale(.7625);transform-origin:top left}
+.shot-cover .validation-grid{grid-template-columns:1fr 1fr}
+
+/* shot-dossier: one-row forensic evidence page. The left side is the actual
+   detail drawer; the right side is the live filtered board. It uses the same
+   DOM/data as the interactive page, with capture-only compression. */
+.shot-dossier .hero,.shot-dossier .cards,.shot-dossier .accounting,.shot-dossier .validation-grid,.shot-dossier .method-grid,.shot-dossier footer,.shot-dossier .toolbar{display:none}
+.shot-dossier .shell{width:1004px;margin:0 auto;padding:4px 0}
+.shot-dossier .topbar{margin:0 0 4px;align-items:center}
+.shot-dossier h1{font-size:21px}
+.shot-dossier .topbar .eyebrow{font-size:8.5px}
+.shot-dossier .asof{font-size:8px;line-height:1.2}
+.shot-dossier .asof b{font-size:9px}
+.shot-dossier .detail{display:block;position:fixed;left:10px;top:48px;bottom:8px;width:474px;transform:none;border-radius:12px;padding:9px 10px;overflow:hidden;box-shadow:0 8px 26px rgba(20,25,18,.25);z-index:5}
+.shot-dossier .detail .close{display:none}
+.shot-dossier .detail h2{font-size:20px;margin-bottom:0}
+.shot-dossier .detail-sub{font-size:8.5px;margin-bottom:5px}
+.shot-dossier .detail .eyebrow{font-size:8px}
+.shot-dossier .detail .detail-grid{grid-template-columns:repeat(3,1fr);gap:4px;margin:5px 0}
+.shot-dossier .detail .detail-grid div{padding:4px 5px;border-radius:7px}
+.shot-dossier .detail .detail-grid span{font-size:6.8px}
+.shot-dossier .detail .detail-grid b{font-size:10px}
+.shot-dossier .detail-section{margin-top:6px;padding-top:5px}
+.shot-dossier .detail-section h4{font-size:8.7px;margin-bottom:3px}
+.shot-dossier .ladder-table{font-size:8px}.shot-dossier .ladder-table th,.shot-dossier .ladder-table td{padding:2px 4px}
+.shot-dossier .coding{margin-top:3px}.shot-dossier .coding summary{font-size:7.5px;color:var(--teal);font-weight:800}.shot-dossier .coding .formula{font-size:6.9px;line-height:1.3;padding:5px 6px;border-radius:7px;margin-top:2px}
+.shot-dossier .net-equation{padding:4px 6px;margin:4px 0;border-radius:7px}.shot-dossier .net-equation b{font-size:8.4px}.shot-dossier .net-equation span{font-size:6.8px;max-width:48%}
+.shot-dossier .sens-matrix{font-size:7px;margin-top:4px}.shot-dossier .sens-matrix th,.shot-dossier .sens-matrix td{padding:1.5px 3px}.shot-dossier .sens-matrix td span{font-size:6px}
+.shot-dossier .note{font-size:7px;margin-top:3px;line-height:1.25}
+.shot-dossier .cost-strip{gap:3px;margin-bottom:4px}.shot-dossier .cost-strip div{padding:3px 4px;border-radius:6px}.shot-dossier .cost-strip span{font-size:6.4px}.shot-dossier .cost-strip b{font-size:9px}
+.shot-dossier .farmstep{font-size:7.35px;line-height:1.26;padding:3px 0;display:flex;gap:5px}.shot-dossier .farmstep i{width:13px;height:13px;font-size:7px;line-height:13px;flex:0 0 13px}
+.shot-dossier .comp-table{font-size:7.4px}.shot-dossier .comp-table th,.shot-dossier .comp-table td{padding:2px 3px}
+.shot-dossier .board-panel{position:fixed;right:10px;top:48px;bottom:8px;width:506px;margin:0;padding:8px 9px;overflow:hidden;border-radius:12px;z-index:4}
+.shot-dossier .board-head{margin-bottom:3px}.shot-dossier .board-head .eyebrow{font-size:7px}.shot-dossier .board-head h3{font-size:11px}
+.shot-dossier .board-tools{flex-direction:row;align-items:center;gap:5px}.shot-dossier .export-btns{display:none}
+.shot-dossier .view-tabs{padding:2px}.shot-dossier .view-tabs button{padding:3px 7px;font-size:7.5px}
+.shot-dossier .board-meta{font-size:7.5px;margin:2px 0 3px}
+.shot-dossier .board-table{font-size:7.6px;min-width:0}.shot-dossier .board-table th{padding:2px 3px;font-size:6px}.shot-dossier .board-table td{padding:2px 3px;line-height:1.15}
+.shot-dossier .protocol b{font-size:7.8px}.shot-dossier .protocol span{font-size:6.3px}.shot-dossier .badge{font-size:5.8px;padding:0 3px}.shot-dossier .rank-range{font-size:6px}.shot-dossier .oddbar{margin-top:1px}.shot-dossier .rangebox{min-width:94px}.shot-dossier .rangelabel{font-size:5.8px}.shot-dossier .rangebar{height:4px;margin-top:1px}.shot-dossier .netline{font-size:6px;line-height:1.15}.shot-dossier .verdict{font-size:6.5px;padding:1px 3px}
+.shot-dossier .dossier-side{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:8px;border-top:1px solid #e0d7c2;margin-top:6px;padding-top:5px}
+.shot-dossier .dossier-side h4{font-size:8px;text-transform:uppercase;letter-spacing:.06em;color:var(--teal);margin:0 0 3px}
+.shot-dossier .dossier-comps .comp-table{font-size:6.8px}.shot-dossier .dossier-comps .comp-table th,.shot-dossier .dossier-comps .comp-table td{padding:1.5px 2px}
+.shot-dossier .dossier-comps .note{font-size:6.2px}.shot-dossier .dossier-calib .calib-title{font-size:6.8px}.shot-dossier .dossier-calib svg{width:140px}.shot-dossier .dossier-calib .note{font-size:6px}

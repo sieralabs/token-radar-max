@@ -89,7 +89,7 @@ For each pre-token row:
 
 \`implied_value_usd = min(cap_ceiling, 10^(value prediction)) × token_odds\`
 
-The cap ceiling is the 80th percentile of **${ev.value.cleanComps} clean comparables**: positive-cap token economies (${ev.value.rawPositiveComps}) minus the lowest cap/TVL quintile (${ev.value.droppedLowRatioComps} dropped) — **${money(ev.value.capCeiling)}**. It is a deliberate no-extrapolation rule, not a valuation target. The conditional value is fitted by Huber regression in log10 dollars with grouped ridge penalties. Token odds are a logistic propensity fitted on raw individual strict peer rows, not consolidated economies; they are not a promise that any protocol will launch.
+The cap ceiling is the 80th percentile of **${ev.value.cleanComps} clean comparables**: positive-cap token economies (${ev.value.rawPositiveComps}) minus the lowest cap/TVL quintile (${ev.value.droppedLowRatioComps} dropped) — **${money(ev.value.capCeiling)}**. It is a deliberate no-extrapolation rule, not a valuation target. The conditional value is fitted by Huber regression in log10 dollars with grouped ridge penalties. Token odds are a logistic propensity fitted on raw individual strict peer rows, not consolidated economies; they are not a promise that any protocol will launch. When the listing date is unreported, central odds are capped at **75%**: missing age evidence may widen uncertainty, but it cannot manufacture extreme confidence.
 
 ## Value-term tournament
 

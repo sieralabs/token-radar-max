@@ -270,6 +270,7 @@ function renderSelfChecks() {
     [`collision-safe: ${R.evidence.value.economies} economies/${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
     [`clean comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
     [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
+    ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
     ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
     ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
@@ -744,6 +745,11 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
     $$('.detail-section', drawer).forEach((sec) => {
       sec.style.display = wanted.has(sec.dataset.section) ? '' : 'none';
     });
+  }
+  if (state.shot === 'dossier') {
+    $$('details.coding', drawer).forEach((d) => { d.open = true; });
+    $('.dossier-side', $('#boardPanel'))?.remove();
+    $('#boardPanel').insertAdjacentHTML('beforeend', `<div class="dossier-side"><div class="dossier-comps"><h4>nearest priced comparables — refit without themselves</h4>${compTable(row)}</div><div class="dossier-calib">${calibHtml()}</div></div>`);
   }
   drawer.classList.add('open');
   document.body.classList.add('has-detail');

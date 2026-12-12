@@ -226,6 +226,7 @@ function makeColumns(rows: Row[], groups: Set<string>): Col[] {
 }
 
 const rowVec = (r: Row, columns: Col[]): number[] => columns.map((c) => c.value(r));
+const oddsPrediction = (r: Row, z: number): number => Math.min(sigmoid(z), r.ageMissing ? 0.75 : 1);
 const designMatrix = (rows: Row[], columns: Col[]): number[][] => rows.map((r) => rowVec(r, columns));
 const penaltiesOf = (columns: Col[]): number[] => columns.map((c) => c.penalty);
 
@@ -291,7 +292,7 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>): Od
   for (const held of folds(n, 10, 1142026, outcome)) {
     const train = complementIndices(n, held);
     const beta = fitOddsOn(pick(rows, train), pick(outcome, train), columns, 14);
-    for (const i of held) pred[i] = sigmoid(dot(rowVec(rows[i]!, columns), beta));
+    for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
   }
   const dated = datedIndices(rows);
   let walkP: number[] = [];
@@ -300,7 +301,7 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>): Od
     const cut = Math.floor(dated.length * 0.7);
     const testIdx = dated.slice(cut);
     const beta = fitOddsOn(pick(rows, dated.slice(0, cut)), pick(outcome, dated.slice(0, cut)), columns, 14);
-    walkP = testIdx.map((i) => sigmoid(dot(rowVec(rows[i]!, columns), beta)));
+    walkP = testIdx.map((i) => oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta)));
     walkY = pick(outcome, testIdx);
   }
   return {
@@ -751,7 +752,7 @@ export function buildRadar(snapshot: Snapshot) {
   for (const held of folds(peerRows.length, 10, 1142026, peerOutcome)) {
     const train = complementIndices(peerRows.length, held);
     const beta = fitOddsOn(pick(peerRows, train), pick(peerOutcome, train), oddsSel.columns, 14);
-    for (const i of held) oofOdds[i] = sigmoid(dot(oddsXFor0(peerRows[i]!), beta));
+    for (const i of held) oofOdds[i] = oddsPrediction(peerRows[i]!, dot(oddsXFor0(peerRows[i]!), beta));
   }
   function oddsXFor0(r: Row): number[] { return rowVec(r, oddsSel.columns); }
   const calibBins = Array.from({ length: 10 }, (_, i) => ({ lo: i / 10, hi: (i + 1) / 10, meanPred: 0, realized: 0, n: 0 }));
@@ -798,7 +799,7 @@ export function buildRadar(snapshot: Snapshot) {
   const prelim = rankedBase.map((r) => {
     const rawLog = dot(valueXFor(r), valueFit.beta);
     const launchValue = Math.min(capCeiling, 10 ** rawLog);
-    const odds = clamp(sigmoid(dot(oddsXFor(r), oddsFit.beta)), 0.02, 0.98);
+    const odds = clamp(oddsPrediction(r, dot(oddsXFor(r), oddsFit.beta)), 0.02, 0.98);
     return { r, rawLog, launchValue, odds, implied: launchValue * odds };
   });
   prelim.sort((a, b) => b.implied - a.implied || (a.r.p.slug < b.r.p.slug ? -1 : 1));
@@ -821,7 +822,7 @@ export function buildRadar(snapshot: Snapshot) {
     const scored = prelim
       .map((z, i) => ({
         i,
-        score: Math.min(capCeiling, 10 ** dot(bootXV[i]!, vf.beta)) * clamp(sigmoid(dot(bootXO[i]!, ob)), 0.02, 0.98),
+        score: Math.min(capCeiling, 10 ** dot(bootXV[i]!, vf.beta)) * clamp(oddsPrediction(z.r, dot(bootXO[i]!, ob)), 0.02, 0.98),
       }))
       .sort((a, b2) => b2.score - a.score || prelim[a.i]!.r.p.slug.localeCompare(prelim[b2.i]!.r.p.slug));
     scored.forEach((z, rankIndex) => {
