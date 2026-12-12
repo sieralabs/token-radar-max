@@ -394,7 +394,7 @@ function detailTournamentsHtml() {
   const row = (term, cells, decision, note = '') => `<tr><td class="term">${esc(term)}${note ? `<span class="tour-note">${esc(note)}</span>` : ''}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}<td class="${decisionClass(decision)}">${esc(decision)}</td></tr>`;
   const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward), fmt.mult(t.rolling)], t.decision, t.note)).join('');
   const odds = R.evidence.odds.table.map((t) => row(t.term, [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)], t.decision, t.note)).join('');
-  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd', 'rolling'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism. Across ${R.evidence.odds.seedNoise.seeds} deterministic fold reseeds its mean Brier edge is only ${R.evidence.odds.seedNoise.placeboMeanAdvantage.toFixed(4)}, within fold noise. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
+  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['candidate / tournament row', '10-fold', 'walk-fwd', 'rolling'], value)}${table('odds tournament — probability error', ['candidate / tournament row', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full forward-greedy audit: at every round all remaining candidates are refit against the selected set and scored in parallel; the placebo is printed and rejected because slug length has no economic mechanism. Across ${R.evidence.odds.seedNoise.seeds} deterministic fold reseeds its mean Brier edge is only ${R.evidence.odds.seedNoise.placeboMeanAdvantage.toFixed(4)}, within fold noise. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
 }
 
 function renderExclusions() {
@@ -500,7 +500,7 @@ function renderBoard() {
       .map((x) => `${x.r.name} ${fmt.money(x.e.netPerHour)}/h`).join(' · ')
     : '';
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *median age, no odds boost · key: white uncapped / navy capped / √ scale</span>` +
+    `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *all-row median age, no odds boost · key: white uncapped / navy capped / √ scale</span>` +
     `<span>${counts.FARM} farm · ${counts.MARGINAL} marginal · ${counts.SKIP} skip${nextMarginals ? ` · next marginals: ${esc(nextMarginals)}` : ''}</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
