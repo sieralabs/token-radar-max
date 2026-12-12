@@ -113,8 +113,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover .accounting-bar{height:16px}
 .shot-cover .legend-grid{grid-template-columns:repeat(3,1fr);gap:2px 10px;margin-top:4px}
 .shot-cover .legend-grid div{font-size:9px}
-.shot-cover .toolbar{grid-template-columns:1.0fr 1.35fr .8fr .8fr .7fr .85fr;gap:5px;margin:4px 0;padding:5px 8px;border-radius:9px}
-.shot-cover .toolbar label:nth-child(3){display:none}
+.shot-cover .toolbar{grid-template-columns:1.05fr 1.15fr .8fr .8fr;grid-auto-rows:auto;gap:4px 5px;margin:4px 0;padding:5px 8px;border-radius:9px}
 .shot-cover .toolbar label{gap:3px;font-size:8px;letter-spacing:.03em}
 .shot-cover .toolbar input[type=search],.shot-cover .toolbar input[type=number],.shot-cover .toolbar select{padding:2px 4px;font-size:9px;border-radius:5px}
 .shot-cover .toolbar span{min-width:20px;font-size:8px}

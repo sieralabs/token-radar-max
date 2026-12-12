@@ -256,7 +256,7 @@ function makeColumns(rows: Row[], groups: Set<string>): Col[] {
 }
 
 const rowVec = (r: Row, columns: Col[]): number[] => columns.map((c) => c.value(r));
-const oddsPrediction = (r: Row, z: number): number => Math.min(sigmoid(z), r.ageMissing ? 0.75 : 1);
+const oddsPrediction = (r: Row, z: number): number => clamp(Math.min(sigmoid(z), r.ageMissing ? 0.75 : 1), 0.02, 0.98);
 const designMatrix = (rows: Row[], columns: Col[]): number[][] => rows.map((r) => rowVec(r, columns));
 const penaltiesOf = (columns: Col[]): number[] => columns.map((c) => c.penalty);
 
@@ -374,19 +374,23 @@ function evalFlatMultiple(rows: Row[], caps: number[]): ValueMetrics {
   return { tenfold, walkforward, rolling };
 }
 
-function rowsWithTrainSiblingCounts(rows: Row[], trainIdx: number[]): Row[] {
-  // Strict temporal validation for the sibling-token control: at a historical
-  // cutoff only token rows in the training prefix are observable. A test-row
-  // token is not subtracted because it was never in that training-only count;
-  // final live inference still uses the full sealed snapshot leave-self-out.
+function rowsWithTrainSiblingCounts(rows: Row[], trainIdx: number[], siblingBackground: SnapshotProtocol[] = [], cutoff: string | null = null): Row[] {
+  // Strict validation keeps the same input universe as deployment: excluded
+  // token rows still count as observed sibling evidence. Held-out strict-peer
+  // outcomes do not. In temporal mode, background evidence is further limited
+  // to rows listed by the cutoff; final live inference uses the full sealed
+  // snapshot leave-self-out.
   const trainSet = new Set(trainIdx);
+  const rowSlugs = new Set(rows.map((r) => r.p.slug));
   const rootCounts = new Map<string, number>();
-  for (const i of trainIdx) {
-    const p = rows[i]!.p;
-    if (!isTokenRecorded(p)) continue;
+  const countProtocol = (p: SnapshotProtocol) => {
+    if (!isTokenRecorded(p)) return;
+    if (cutoff !== null && (p.listed_at === null || p.listed_at > cutoff)) return;
     const root = p.slug.split('-')[0]!;
     rootCounts.set(root, (rootCounts.get(root) ?? 0) + 1);
-  }
+  };
+  for (const p of siblingBackground) if (!rowSlugs.has(p.slug)) countProtocol(p);
+  for (const i of trainIdx) countProtocol(rows[i]!.p);
   return rows.map((r, i) => {
     const root = r.p.slug.split('-')[0]!;
     const own = trainSet.has(i) && isTokenRecorded(r.p) ? 1 : 0;
@@ -394,7 +398,7 @@ function rowsWithTrainSiblingCounts(rows: Row[], trainIdx: number[]): Row[] {
   });
 }
 
-function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026): OddsMetrics & { columns: Col[] } {
+function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026, siblingBackground: SnapshotProtocol[] = []): OddsMetrics & { columns: Col[] } {
   // Same nested-vocabulary rule as the value validation above.
   const finalColumns = makeColumns(rows, groups);
   const n = rows.length;
@@ -408,10 +412,11 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
     for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
 
     // Stress test: even inside random folds, recompute the sibling-token bit
-    // from the training fold alone. The primary odds audit remains the sealed-
-    // snapshot transductive input used at deployment; this parallel score is a
-    // conservative leakage guard rather than a replacement estimand.
-    const strictRows = rowsWithTrainSiblingCounts(rows, train);
+    // without held-out strict-peer outcomes while retaining the same excluded-row
+    // background evidence deployment can observe. The primary odds audit remains
+    // the sealed-snapshot transductive input used at deployment; this parallel
+    // score is a conservative leakage guard rather than a replacement estimand.
+    const strictRows = rowsWithTrainSiblingCounts(rows, train, siblingBackground);
     const strictTrainRows = pick(strictRows, train);
     const strictColumns = makeColumns(strictTrainRows, groups);
     const strictBeta = fitOddsOn(strictTrainRows, pick(outcome, train), strictColumns, 14);
@@ -425,7 +430,8 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   if (dated.length >= 30) {
     const cut = Math.floor(dated.length * 0.7);
     const trainIdx = dated.slice(0, cut);
-    const temporalRows = rowsWithTrainSiblingCounts(rows, trainIdx);
+    const cutoff = rows[trainIdx[trainIdx.length - 1]!]!.p.listed_at;
+    const temporalRows = rowsWithTrainSiblingCounts(rows, trainIdx, siblingBackground, cutoff);
     temporalSiblingTrainTokens = trainIdx.filter((i) => isTokenRecorded(rows[i]!.p)).length;
     temporalSiblingRewrites = temporalRows.filter((r, i) => r.familyToken !== rows[i]!.familyToken).length;
     const trainRows = pick(temporalRows, trainIdx);
@@ -530,7 +536,7 @@ function selectValueModel(rows: Row[], caps: number[]) {
   return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
 }
 
-function selectOddsModel(rows: Row[], outcome: number[]) {
+function selectOddsModel(rows: Row[], outcome: number[], siblingBackground: SnapshotProtocol[] = []) {
   const table: { term: string; tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; decision: string; note?: string }[] = [];
   const baseOof = new Array<number>(rows.length).fill(0.5);
   for (const held of folds(rows.length, 10, 1142026, outcome)) {
@@ -559,7 +565,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
   // depend on the order in ODDS_TERMS.
   const coreIds = ['clock', 'size', 'growth'];
   const current = new Set<string>(coreIds);
-  const core = evalOddsGroups(rows, outcome, current);
+  const core = evalOddsGroups(rows, outcome, current, 1142026, siblingBackground);
   let best: OddsMetrics = {
     tenfoldBrier: core.tenfoldBrier,
     tenfoldAuc: core.tenfoldAuc,
@@ -572,7 +578,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
   };
   const coreAblations = coreIds.map((id) => {
     const spec = ODDS_TERMS.find((t) => t.id === id)!;
-    const metric = evalOddsGroups(rows, outcome, new Set(coreIds.filter((x) => x !== id)));
+    const metric = evalOddsGroups(rows, outcome, new Set(coreIds.filter((x) => x !== id)), 1142026, siblingBackground);
     return { id, label: spec.label, tenfoldBrier: metric.tenfoldBrier, walkBrier: metric.walkBrier };
   });
   table.push({
@@ -593,7 +599,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     let winnerMetrics: OddsMetrics | null = null;
     let winnerGain = -Infinity;
     for (let i = 0; i < remaining.length; i++) {
-      const trial = evalOddsGroups(rows, outcome, new Set([...current, remaining[i]!.id]));
+      const trial = evalOddsGroups(rows, outcome, new Set([...current, remaining[i]!.id]), 1142026, siblingBackground);
       finalTrial.set(remaining[i]!.id, {
         tenfoldBrier: trial.tenfoldBrier,
         tenfoldAuc: trial.tenfoldAuc,
@@ -638,7 +644,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     });
   }
   const placebo = ODDS_TERMS.find((t) => t.id === 'placebo')!;
-  const p = evalOddsGroups(rows, outcome, new Set([...current, 'placebo']));
+  const p = evalOddsGroups(rows, outcome, new Set([...current, 'placebo']), 1142026, siblingBackground);
   table.push({
     term: placebo.label,
     tenfoldBrier: p.tenfoldBrier, tenfoldAuc: p.tenfoldAuc,
@@ -654,7 +660,9 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
 // Token rows are resolved into economies pairwise, then transitively closed:
 // (1) identical non-null gecko ids always merge; (2) identical non-null tickers
 // merge only when the pair's gecko ids do not conflict AND there is
-// project-name evidence from the slugs. A bare ticker collision (PumpBTC's and
+// project-name evidence from the slugs. Component-level gecko guards prevent a
+// null-gecko bridge row from transitively merging two conflicting token ids. A
+// bare ticker collision (PumpBTC's and
 // PumpSwap's PUMP-style rows, Team Finance and HyperSwap's SWAP) must never
 // hand one project's market cap to another — a real family may split, but an
 // unrelated protocol must not inherit a cap.
@@ -692,6 +700,7 @@ function hasNameEvidence(a: SnapshotProtocol, b: SnapshotProtocol): boolean {
 function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProtocol[] {
   const tokened = protocols.filter(isTokenRecorded);
   const parent = tokened.map((_, i) => i);
+  const componentGeckos = tokened.map((p) => new Set(p.gecko_id === null ? [] : [p.gecko_id]));
   const find = (x: number): number => {
     while (parent[x] !== x) {
       parent[x] = parent[parent[x]!]!;
@@ -702,7 +711,11 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
   const union = (a: number, b: number) => {
     const ra = find(a);
     const rb = find(b);
-    if (ra !== rb) parent[rb] = ra;
+    if (ra === rb) return;
+    const mergedGeckos = new Set([...componentGeckos[ra]!, ...componentGeckos[rb]!]);
+    if (mergedGeckos.size > 1) return;
+    parent[rb] = ra;
+    componentGeckos[ra] = mergedGeckos;
   };
   for (let i = 0; i < tokened.length; i++) {
     const a = tokened[i]!;
@@ -736,8 +749,9 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
       den += Math.max(1, p.tvl_usd);
     }
     const ident = (primary.gecko_id ?? primary.symbol ?? primary.slug).replace(/[^A-Za-z0-9_-]/g, '-');
+    const uniqueSlug = primary.slug.replace(/[^A-Za-z0-9_-]/g, '-');
     out.push({
-      slug: `token-family-${ident}`,
+      slug: `token-family-${ident}-${uniqueSlug}`,
       name: members.length > 1 ? `${primary.name} token economy` : primary.name,
       category: primary.category,
       // Keep the deployment-span schema aligned with single-row pre-token
@@ -867,8 +881,9 @@ const CHAIN_GAS: Record<string, number> = {
 
 /** Cheapest chain the protocol deploys on; unknown chains cost a default 0.6. */
 function cheapestChain(chains: string[]): { chain: string; gas: number } {
-  let best = { chain: chains[0] ?? 'main chain', gas: 0.75 };
-  for (const c of chains) {
+  if (chains.length === 0) return { chain: 'main chain', gas: 0.6 };
+  let best = { chain: chains[0]!, gas: CHAIN_GAS[chains[0]!] ?? 0.6 };
+  for (const c of chains.slice(1)) {
     const gas = CHAIN_GAS[c] ?? 0.6;
     if (gas < best.gas) best = { chain: c, gas };
   }
@@ -1009,7 +1024,9 @@ export function buildRadar(snapshot: Snapshot) {
   // families are not peers, the underlying rows are.
   const peerRows = [...rankedBase, ...allRows.filter((r) => isComparableToken(r.p))];
   const peerOutcome = peerRows.map((r) => (isTokenRecorded(r.p) ? 1 : 0));
-  const oddsSel = selectOddsModel(peerRows, peerOutcome);
+  const peerSlugs = new Set(peerRows.map((r) => r.p.slug));
+  const siblingBackground = snapshot.protocols.filter((p) => !peerSlugs.has(p.slug));
+  const oddsSel = selectOddsModel(peerRows, peerOutcome, siblingBackground);
   const oddsFit = { beta: fitOddsOn(peerRows, peerOutcome, oddsSel.columns, 28) };
 
   // Fixed folds are noisy. Re-seed the same 10-fold audit for the final model

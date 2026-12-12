@@ -65,6 +65,8 @@ const fmt = {
   },
 };
 
+const signedFixed = (n, d = 2) => (Number.isFinite(n) ? `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(d)}` : '—');
+
 // fnv-1a over the ranked board so the page can prove it renders what was built.
 function hashText(text) {
   let h = 2166136261;
@@ -367,17 +369,17 @@ function renderValidation() {
   const chainEffects = Object.entries(o.coefficients)
     .filter(([name]) => name.startsWith('chain:'))
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([name, beta]) => `${esc(name.slice(6))} ${beta >= 0 ? '+' : ''}${beta.toFixed(2)}`)
+    .map(([name, beta]) => `${esc(name.slice(6))} ${signedFixed(beta)}`)
     .join(' · ');
   const sn = o.seedNoise;
   const oddsCore = o.table.find((t) => t.decision === 'core, kept') || { tenfoldBrier: NaN, walkBrier: NaN };
   $('#oddsNotes').innerHTML = [
     ['estimand', 'Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee.'],
-    ['missing age', 'Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor.'],
+    ['missing age', 'Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor; all live probabilities use the same 2%–98% decision clamp as validation.'],
     ['core ablation', `Dropping age/TVL/growth from the mechanistic core gives 10-fold/WF Brier ${o.coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${fmt.fixed(a.tenfoldBrier, 3)}/${fmt.fixed(a.walkBrier, 3)}`).join(' · ')} versus core ${fmt.fixed(oddsCore.tenfoldBrier, 3)}/${fmt.fixed(oddsCore.walkBrier, 3)}. Age carries most of the odds signal; TVL and growth are retained as required controls.`],
-    ['term hygiene', `The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts only from each pre-cutoff training prefix; random folds retain the sealed-snapshot transductive input. A parallel train-only-sibling stress test is printed (Brier ${fmt.fixed(o.metrics.strictSiblingBrier, 3)} versus primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}) as a conservative leakage guard. Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.`],
+    ['term hygiene', `The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts from each pre-cutoff training prefix plus the same excluded-row background listed by that cutoff; random folds retain the sealed-snapshot transductive input. A parallel strict stress test excludes held-out strict-peer outcomes but keeps that deployment-visible background (Brier ${fmt.fixed(o.metrics.strictSiblingBrier, 3)} versus primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}). Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.`],
     ['rank uncertainty', 'Ranks use central-90% paired bootstrap intervals.'],
-    ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${o.chainAblation.meanImprovement >= 0 ? '+' : ''}${o.chainAblation.meanImprovement.toFixed(4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
+    ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${signedFixed(o.chainAblation.meanImprovement, 4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
     ['fold-seed audit', `Across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`],
   ].map(noteCard).join('');
 }
@@ -400,7 +402,7 @@ function validationSummaryHtml() {
   const rowsHtml = [
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · ${fmt.mult(v.metrics.rolling)} rolling · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
-    ['strict sibling stress', `${fmt.fixed(o.metrics.strictSiblingBrier, 3)} Brier`, `train-fold counts · AUC ${fmt.fixed(o.metrics.strictSiblingAuc, 3)}`],
+    ['strict sibling stress', `${fmt.fixed(o.metrics.strictSiblingBrier, 3)} Brier`, `held-out peers excluded · AUC ${fmt.fixed(o.metrics.strictSiblingAuc, 3)}`],
     ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
     ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
@@ -432,7 +434,7 @@ function filteredRows() {
   if (state.view === 'FARM' || state.view === 'MARGINAL' || state.view === 'SKIP') out = out.filter((r) => recompute(r).verdict === state.view);
   if (state.tier === 'watchlist') out = out.filter((r) => r.watchlist);
   if (state.tier === 'offlist') out = out.filter((r) => !r.watchlist && r.above_floor);
-  if (state.tier === 'belowfloor') out = out.filter((r) => !r.above_floor);
+  if (state.tier === 'belowfloor') out = out.filter((r) => !r.watchlist && !r.above_floor);
   if (state.category) out = out.filter((r) => r.category === state.category);
   if (state.q) {
     const q = state.q.toLowerCase();
@@ -446,6 +448,7 @@ function filteredRows() {
     if (state.sort === 'net') { av = econ.get(a); bv = econ.get(b); }
     else if (state.sort === 'name') { av = a.name.toLowerCase(); bv = b.name.toLowerCase(); }
     else { av = a[state.sort]; bv = b[state.sort]; }
+    if (av == null && bv == null) return a.rank - b.rank;
     if (av == null) return 1;
     if (bv == null) return -1;
     return (av > bv ? 1 : av < bv ? -1 : a.rank - b.rank) * state.dir;
@@ -487,7 +490,7 @@ function rowHtml(row) {
   const e = recompute(row);
   const delta = row.change_7d;
   const deltaClass = delta == null ? '' : delta >= 0 ? 'delta-up' : 'delta-down';
-  const deltaText = delta == null ? '—' : (delta >= 0 ? '+' : '') + delta.toFixed(1) + '%';
+  const deltaText = delta == null ? '—' : signedFixed(delta, 1) + '%';
   return `<tr data-slug="${esc(row.slug)}" tabindex="0">
     <td><span class="rankcell">${row.rank}</span><span class="rank-range">${row.rank_lo}–${row.rank_hi}</span></td>
     <td class="protocol"><b>${esc(row.name)}</b><span>${esc(row.category || 'uncategorized')} · ${esc(row.chains.slice(0, 3).join(', ') || 'chain n/a')}</span><div class="badges">${badgeHtml(row)}</div></td>
