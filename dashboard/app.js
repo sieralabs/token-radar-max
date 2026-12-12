@@ -848,6 +848,10 @@ function openDetail(slug, keepSection = false) {
   const oSum = oAudit ? oAudit.sum : NaN;
   const bestFarm = rows.filter((r) => recompute(r).verdict === 'FARM').sort((a, b) => a.rank - b.rank)[0];
   const farmLead = bestFarm?.slug === row.slug ? ' · highest-ranked FARM' : '';
+  const baseEcon = row.economics;
+  const farmCountAt = (participation) => rows.filter((r) => recompute(r, baseEcon.position, baseEcon.dropShare * 100, baseEcon.weeks, participation).verdict === 'FARM').length;
+  const farmAt65 = farmCountAt(65);
+  const farmAt50 = farmCountAt(50);
 
   $('#detail').innerHTML = `<button class="close">close</button>
     <div class="eyebrow">rank ${row.rank} · bootstrap p5–p95 ${row.rank_lo}–${row.rank_hi}${farmLead}</div>
@@ -882,7 +886,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['effective farming TVL', fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))],
-    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share, ≥$80/hour after costs, and a reported listing date; missing-age rows cap at MARGINAL.</p></div>
+    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share, ≥$80/hour after costs, and a reported listing date; missing-age rows cap at MARGINAL. The same arithmetic yields ${farmAt65} FARM rows at 65% participation and ${farmAt50} at 50%; the higher default is intentionally conservative rather than a hidden farm-count constraint.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
