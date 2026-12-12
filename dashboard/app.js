@@ -269,7 +269,7 @@ function renderAccounting() {
   const offNames = rows.filter((r) => !r.watchlist && r.above_floor).slice(0, 8).map((r) => r.name);
   const more = a.rankedOffList > 8 ? ` and ${a.rankedOffList - 8} more` : '';
   $('#offlistNote').textContent =
-    `Ranked but not on the watchlist: ${a.rankedOffList} off-list rows above the floor (${offNames.join(', ')}${more}) + ${a.rankedEarly} below-floor rows below it — same curve, same court, no parent protocol quietly priced as pre-token.`;
+    `Ranked but not on the watchlist: ${a.rankedOffList} off-list rows above the floor (${offNames.join(', ')}${more}) + ${a.rankedEarly} rows below it — same curve, same court, no parent protocol quietly priced as pre-token.`;
 
   // Integrity strips: proof the exclusions and SKIP verdicts are real, not
   // hidden — largest set-aside rows and the worst current farm economics.
@@ -435,7 +435,7 @@ function rangeHtml(row) {
   const rawLaunch = 10 ** row.formula.value_prediction_log10;
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const capTag = rawLaunch > row.launch_value_usd * 1.01 ? 'cap ' : '';
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · uncapped curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -480,7 +480,7 @@ function renderBoard() {
       .map((x) => `${x.r.name} ${fmt.money(x.e.netPerHour)}/h`).join(' · ')
     : '';
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *median age, no odds boost · key: white curve / navy cap / √ scale</span>` +
+    `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *median age, no odds boost · key: white uncapped / navy capped / √ scale</span>` +
     `<span>${counts.FARM} farm · ${counts.MARGINAL} marginal · ${counts.SKIP} skip${nextMarginals ? ` · next marginals: ${esc(nextMarginals)}` : ''}</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
@@ -897,7 +897,7 @@ function initControls() {
     if (refreshDetail && state.detail) openDetail(state.detail);
   };
 
-  on($('#search'), 'input', (e) => { state.q = e.target.value; state.detail = ''; changed(); });
+  on($('#search'), 'input', (e) => { state.q = e.target.value; if (state.detail) closeDetail(); changed(); });
   on($('#category'), 'change', (e) => { state.category = e.target.value; changed(); });
   on($('#position'), 'input', (e) => {
     const v = +e.target.value;
