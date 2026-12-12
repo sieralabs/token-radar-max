@@ -322,6 +322,7 @@ function renderSelfChecks() {
     [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
     ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
     ['missing date is not positive evidence', !('ageMissing' in R.evidence.odds.coefficients)],
+    ['WF sibling counts pre-cutoff', Boolean(R.evidence.odds.temporalSiblingAudit)],
     ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'no economic mechanism')],
     ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
@@ -687,6 +688,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     rowsHtml.push(`<tr><td>${esc(termLabel(name))}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>${esc(termEvidence(name, x))}</td></tr>`);
   }
   rowsHtml.push(`<tr${cur > capCeiling ? ' class="ladder-cap"' : ''}><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p85 ${fmt.money(capCeiling)}</td></tr>`);
+  rowsHtml.push(`<tr class="ladder-final"><td>token odds</td><td class="num">×${fmt.pct(row.token_odds, 1)}</td><td class="num">${fmt.money(row.implied_value_usd)}</td><td>final odds-weighted liquid upside</td></tr>`);
   return `<table class="ladder-table"><thead><tr><th>step</th><th class="num">factor</th><th class="num">running</th><th>evidence</th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table>`;
 }
 
@@ -783,13 +785,16 @@ function counterfactualHtml(row, vc, oc, oSum) {
     const dOdds = (oc.ltv ?? 0) * (ltv - f.ltv) + (oc.growth ?? 0) * (growth - f.growth) + (oc.ageSqrt ?? 0) * (ageSqrt - f.ageSqrt);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
     const odds = Math.min(row.age_days === null ? 0.75 : 1, clamp01(sig(oSum + dOdds)));
-    return launch * odds;
+    return { launch, odds, total: launch * odds };
   };
   const rowsOut = [];
   const baseLtv = f.ltv;
-  const add = (label, value) => {
-    const ratio = value / row.implied_value_usd;
-    rowsOut.push(`<tr><td>${esc(label)}</td><td class="num">${fmt.money(value)}</td><td class="num ${ratio >= 1 ? 'delta-up' : 'delta-down'}">×${ratio.toFixed(2)}</td></tr>`);
+  const ratioCell = (x) => `<td class="num ${x >= 1 ? 'delta-up' : 'delta-down'}">×${x.toFixed(2)}</td>`;
+  const add = (label, result) => {
+    const valueRatio = result.launch / row.launch_value_usd;
+    const oddsRatio = result.odds / row.token_odds;
+    const ratio = result.total / row.implied_value_usd;
+    rowsOut.push(`<tr><td>${esc(label)}</td>${ratioCell(valueRatio)}${ratioCell(oddsRatio)}<td class="num">${fmt.money(result.total)}</td><td class="num ${ratio >= 1 ? 'delta-up' : 'delta-down'}">×${ratio.toFixed(2)}</td></tr>`);
   };
   const tvlLtv = (tvl) => Math.log10(Math.max(1, tvl)) - 7;
   add('TVL halves', outcome(tvlLtv(row.tvl_usd / 2), f.growth, f.ageSqrt));
@@ -802,7 +807,7 @@ function counterfactualHtml(row, vc, oc, oSum) {
     const older = Math.sqrt((row.formula.age_days + 365) / 365);
     add('one more year with no token', outcome(baseLtv, f.growth, older));
   }
-  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed. The negative growth sign is a fitted cross-sectional association, not a causal claim: otherwise similar fast growers less often already have a token in this snapshot.</p></div>`;
+  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">value effect</th><th class="num">odds effect</th><th class="num">implied</th><th class="num">net</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: one input moves through the printed coefficients while the others stay fixed. Growth can move value and odds oppositely, so effects are decomposed before they multiply. Signs are cross-sectional associations, not causal claims.</p></div>`;
 }
 
 /** Tiny predicted-vs-realized calibration plot from out-of-fold odds bins. */

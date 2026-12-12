@@ -511,11 +511,17 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     walkBrier: core.walkBrier,
     walkAuc: core.walkAuc,
   };
+  const coreAblations = coreIds.map((id) => {
+    const spec = ODDS_TERMS.find((t) => t.id === id)!;
+    const metric = evalOddsGroups(rows, outcome, new Set(coreIds.filter((x) => x !== id)));
+    return { id, label: spec.label, tenfoldBrier: metric.tenfoldBrier, walkBrier: metric.walkBrier };
+  });
   table.push({
     term: 'time tracked + log TVL + 7d growth',
     tenfoldBrier: core.tenfoldBrier, tenfoldAuc: core.tenfoldAuc,
     walkBrier: core.walkBrier, walkAuc: core.walkAuc,
-    decision: 'core, kept', note: 'mechanistic core',
+    decision: 'core, kept',
+    note: `drop-one 10f/WF: ${coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${a.tenfoldBrier.toFixed(3)}/${a.walkBrier.toFixed(3)}`).join(' · ')}`,
   });
 
   const remaining = ODDS_TERMS.filter((t) => !coreIds.includes(t.id) && t.id !== 'placebo');
@@ -576,7 +582,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     walkBrier: p.walkBrier, walkAuc: p.walkAuc,
     decision: 'rejected', note: 'no economic mechanism',
   });
-  return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
+  return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best, coreAblations };
 }
 
 // ---------------------------------------------------------------------------
@@ -1328,10 +1334,12 @@ export function buildRadar(snapshot: Snapshot) {
       rows: peerRows.length,
       positives: peerOutcome.reduce((a, b) => a + b, 0),
       peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
+      temporalSiblingAudit: 'walk-forward recomputes slug-root sibling counts from each pre-cutoff training prefix',
       calibration,
       metrics: oddsSel.finalMetrics,
       seedNoise: oddsSeedNoise,
       chainAblation,
+      coreAblations: oddsSel.coreAblations,
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
     },
