@@ -702,6 +702,21 @@ const FARM_PROFILES: Record<string, FarmProfile> = {
     risk: 'curator, strategy and withdrawal-queue risk',
     steps: ['choose the largest vault whose withdrawal terms you accept', 'deposit the reference position and keep a small liquid buffer', 'check allocation, utilization and withdrawal liquidity'],
   },
+  'Basis Trading': {
+    verb: 'enter a small hedged basis position and monitor funding', setupMinutes: 30, weeklyMinutes: 8, setupActions: 3, weeklyActions: 1, spread: 0.002,
+    risk: 'funding-rate, hedge execution and withdrawal liquidity',
+    steps: ['enter the main basis-trading product with 90-95% of the reference position through the documented hedged route; keep the rest liquid for exit fees', 'verify both sides of the position or account record, read the funding/fee schedule and withdrawal terms, and set a weekly review reminder', 'check funding, hedge balance and withdrawal liquidity; if the app offers a harvest, claim or rebalance action, execute one genuine action'],
+  },
+  'Leveraged Farming': {
+    verb: 'supply and borrow within conservative limits', setupMinutes: 35, weeklyMinutes: 10, setupActions: 3, weeklyActions: 2, spread: 0.0025,
+    risk: 'liquidation, borrow-rate and collateral-oracle risk',
+    steps: ['supply collateral and borrow only a small fraction of the maximum, keeping the health factor far above liquidation', 'verify the collateral and debt positions, read liquidation and oracle terms, and keep a liquid repayment buffer', 'check health factor, borrow cost and withdrawal liquidity; make one genuine supply, repay or rebalance interaction'],
+  },
+  'Liquidity Manager': {
+    verb: 'deposit into a managed liquidity position and review its range', setupMinutes: 25, weeklyMinutes: 7, setupActions: 2, weeklyActions: 1, spread: 0.0018,
+    risk: 'impermanent loss, manager discretion and withdrawal liquidity',
+    steps: ['deposit 90-95% of the reference position into the main managed liquidity product whose range and withdrawal terms fit the 12-week scenario; keep the rest liquid', 'verify the position or receipt token, read the fee, range and withdrawal terms, and set a weekly review reminder', 'check whether liquidity remains in range plus withdrawal liquidity; if the app offers a harvest or rebalance action, execute one genuine action'],
+  },
   'Onchain Capital Allocator': {
     verb: 'allocate to a vault and rebalance lightly', setupMinutes: 25, weeklyMinutes: 7, setupActions: 2, weeklyActions: 1, spread: 0.0012,
     risk: 'manager discretion and withdrawal liquidity',
@@ -721,8 +736,7 @@ const FARM_PROFILES: Record<string, FarmProfile> = {
 
 const PROFILE_ALIAS: Record<string, keyof typeof FARM_PROFILES> = {
   Yield: 'Onchain Capital Allocator', 'Yield Aggregator': 'Onchain Capital Allocator',
-  'Basis Trading': 'Onchain Capital Allocator', 'Leveraged Farming': 'Onchain Capital Allocator',
-  'Liquidity Manager': 'Onchain Capital Allocator', Farm: 'Onchain Capital Allocator', CeDeFi: 'Onchain Capital Allocator',
+  Farm: 'Onchain Capital Allocator', CeDeFi: 'Onchain Capital Allocator',
   'Collateral Markets': 'CDP', 'Dual-Token Stablecoin': 'CDP', 'Stablecoin Wrapper': 'CDP',
 };
 
@@ -752,6 +766,7 @@ interface FarmEconomics {
   position: number; weeks: number; dropShare: number; participationRate: number; userShare: number;
   capture: number; expectedCapture: number; fees: number; slippage: number;
   carry: number; costs: number; net: number; hours: number; netPerHour: number;
+  crowdMultiplier: number; effectiveFarmingTvl: number;
   breakevenDropShare: number; verdict: 'FARM' | 'MARGINAL' | 'SKIP';
   chain: string; chainGas: number; timeMinutes: number;
   setupMinutes: number; weeklyMinutes: number; initialProductMinutes: number;
@@ -768,7 +783,9 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   // farms (participationRate), and faster growth attracts more of them.
   const participationRate = 0.75;
   const crowd = 0.25 + Math.max(0, row.growth) * 0.6;
-  const userShare = position / Math.max(1, row.p.tvl_usd * participationRate * (1 + crowd));
+  const crowdMultiplier = 1 + crowd;
+  const effectiveFarmingTvl = row.p.tvl_usd * participationRate * crowdMultiplier;
+  const userShare = position / Math.max(1, effectiveFarmingTvl);
   const capture = launchValue * dropShare * userShare;
   const expectedCapture = odds * capture;
   const exitActions = 2.5;
@@ -795,6 +812,7 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
     costs: round(costs, 2), net: round(net, 2), hours: round(hours, 2),
     netPerHour: round(netPerHour, 2), breakevenDropShare: round(breakevenDropShare, 5),
     verdict, chain: chain.chain, chainGas: chain.gas, timeMinutes: minutes,
+    crowdMultiplier, effectiveFarmingTvl: round(effectiveFarmingTvl, 2),
     setupMinutes: profile.setupMinutes, weeklyMinutes: profile.weeklyMinutes, initialProductMinutes: 25,
     setupActions: profile.setupActions, weeklyActions: profile.weeklyActions, exitActions,
     entrySlippage: round(entrySlippage, 2),

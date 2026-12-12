@@ -155,6 +155,7 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
     ...base, position: pos, weeks, dropShare: drop / 100, participationRate: participation / 100, userShare,
     capture, expectedCapture: expected, fees, slippage, carry, costs, hours,
     net, netPerHour, breakevenDropShare: breakeven, verdict, entrySlippage: slippage / 2,
+    effectiveFarmingTvl: effectiveTvl,
   };
 }
 
@@ -435,8 +436,10 @@ function rangeHtml(row) {
   const m = Math.min(99, pos(row.implied_value_usd));
   const rawLaunch = 10 ** row.formula.value_prediction_log10;
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
-  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? 'cap ' : '';
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag ? 'cap guard · ' : ''}uncapped 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  const curveImplied = rawLaunch * row.token_odds;
+  const curveText = curveImplied >= 1e6 ? '$' + nf0.format(curveImplied / 1e6) + 'M' : fmt.money(curveImplied);
+  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? `cap · curve ${curveText} · ` : '';
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}uncapped 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -824,8 +827,8 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['total costs', fmt.money2(e.costs)],
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
-      ['TVL farming', state.participation + '%'],
-    ])}${`<div class="net-equation"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+      ['effective farming TVL', fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))],
+    ])}${`<div class="net-equation"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
@@ -893,7 +896,7 @@ function initControls() {
     renderAccounting();
     renderBoard();
     syncQuery();
-    if (refreshDetail && state.detail) openDetail(state.detail);
+    if (refreshDetail && state.detail) openDetail(state.detail, true);
   };
 
   on($('#search'), 'input', (e) => { state.q = e.target.value; if (state.detail) closeDetail(); changed(); });
