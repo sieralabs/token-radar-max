@@ -657,7 +657,10 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const slippage = position * profile.spread;
   const carry = position * 0.04 * (weeks / 52);
   const costs = fees + slippage + carry;
-  const minutes = profile.setupMinutes + profile.weeklyMinutes * weeks;
+  // The plan prints about 20-25 minutes of first product use/review in steps
+  // 4-5. Count that time rather than charging only wallet setup plus weekly
+  // interactions; the final unwind is folded into the last weekly review.
+  const minutes = profile.setupMinutes + 25 + profile.weeklyMinutes * weeks;
   const hours = minutes / 60;
   const net = expectedCapture - costs;
   const netPerHour = net / Math.max(0.1, hours);
@@ -687,7 +690,7 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
-    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
+    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions inside the final weekly review. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
 }
 
