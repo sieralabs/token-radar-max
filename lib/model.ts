@@ -1379,9 +1379,10 @@ export function buildRadar(snapshot: Snapshot) {
     modelVersion: 'max-radar-1',
     value: {
       groups: valueSel.groups,
+      columns: valueSel.columns.map((c) => ({ name: c.name, penalty: c.penalty })),
       rows: valueCompRows.length,
       economies: familyProxies.length,
-      entityResolution: 'collision-safe: identical gecko ids merge; identical tickers merge only with non-conflicting gecko ids plus slug-name evidence',
+      entityResolution: 'collision-safe: identical gecko ids merge; identical tickers merge only with slug-name evidence and no component-level gecko-id conflict',
       rawPositiveComps: rawPositiveComps.length,
       droppedLowRatioComps: droppedComps.length,
       liquidCapTvlFloor,
@@ -1415,7 +1416,7 @@ export function buildRadar(snapshot: Snapshot) {
       positives: peerOutcome.reduce((a, b) => a + b, 0),
       peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
       temporalSiblingAudit: {
-        method: 'walk-forward recomputes slug-root sibling counts from each pre-cutoff training prefix',
+        method: 'walk-forward recomputes slug-root sibling counts from each pre-cutoff training prefix plus deployment-visible excluded-row evidence listed by that cutoff',
         trainTokens: oddsSel.finalMetrics.temporalSiblingTrainTokens ?? 0,
         rewrittenRows: oddsSel.finalMetrics.temporalSiblingRewrites ?? 0,
       },
@@ -1478,8 +1479,11 @@ export function buildRadar(snapshot: Snapshot) {
       slug: c.p.slug,
       name: c.p.name,
       category: c.p.category,
+      family: c.family,
+      chains: c.p.chains,
       tvl_usd: c.p.tvl_usd,
       mcap_usd: c.p.mcap_usd,
+      features: Object.fromEntries(CONTINUOUS_COLS.map((col) => [col.name, col.value(c)])),
     })),
     live: tokenRows
       .slice()

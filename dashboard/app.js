@@ -303,6 +303,111 @@ function renderAccounting() {
   renderSelfChecks();
 }
 
+// Browser-side copy of the deterministic numerical core used by main.ts. It
+// exists only so the reader can verify that the published value coefficients
+// are actually refit from the comparable rows embedded in data.js.
+function solveLinearClient(matrix, rhs) {
+  const n = rhs.length;
+  const aug = matrix.map((row, i) => [...row, rhs[i]]);
+  for (let col = 0; col < n; col++) {
+    let best = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[best][col])) best = r;
+    if (best !== col) {
+      const tmp = aug[col];
+      aug[col] = aug[best];
+      aug[best] = tmp;
+    }
+    let pivot = aug[col][col];
+    if (Math.abs(pivot) < 1e-12) pivot = pivot < 0 ? -1e-12 : 1e-12;
+    const prow = aug[col];
+    for (let c = col; c <= n; c++) prow[c] /= pivot;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = aug[r][col];
+      if (factor === 0) continue;
+      const row = aug[r];
+      for (let c = col; c <= n; c++) row[c] -= factor * prow[c];
+    }
+  }
+  return aug.map((row) => row[n]);
+}
+
+function ridgeFitClient(x, y, penalty, weights) {
+  const p = x[0]?.length ?? 0;
+  const xtx = Array.from({ length: p }, () => new Array(p).fill(0));
+  const xty = new Array(p).fill(0);
+  for (let i = 0; i < x.length; i++) {
+    const w = weights?.[i] ?? 1;
+    const row = x[i];
+    for (let j = 0; j < p; j++) {
+      xty[j] += w * row[j] * y[i];
+      for (let k = j; k < p; k++) xtx[j][k] += w * row[j] * row[k];
+    }
+  }
+  for (let j = 0; j < p; j++) {
+    for (let k = 0; k < j; k++) xtx[j][k] = xtx[k][j];
+    xtx[j][j] += (penalty[j] ?? 0) + 1e-9;
+  }
+  return solveLinearClient(xtx, xty);
+}
+
+const dotClient = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+const meanClient = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+const medianClient = (xs) => {
+  const a = xs.slice().sort((x, y) => x - y);
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+};
+
+function huberFitClient(x, y, penalty, iterations = 4) {
+  let beta = ridgeFitClient(x, y, penalty);
+  let weights = new Array(x.length).fill(1);
+  for (let round = 1; round < iterations; round++) {
+    const residuals = y.map((yy, i) => yy - dotClient(x[i], beta));
+    const centre = medianClient(residuals);
+    const deviations = residuals.map((r) => Math.abs(r - centre));
+    let scale = 1.4826 * medianClient(deviations);
+    if (!Number.isFinite(scale) || scale < 1e-6) scale = Math.max(0.05, meanClient(deviations));
+    const cutoff = 1.345 * scale;
+    weights = residuals.map((r) => {
+      const z = Math.abs(r - centre);
+      return z <= cutoff ? 1 : cutoff / Math.max(z, 1e-9);
+    });
+    beta = ridgeFitClient(x, y, penalty, weights);
+  }
+  return { beta, weights };
+}
+
+function compColumnValue(comp, col, columns) {
+  const name = col.name;
+  if (name === 'intercept') return 1;
+  if (Object.prototype.hasOwnProperty.call(comp.features, name)) return comp.features[name];
+  for (const key of ['category', 'family']) {
+    const prefix = `${key}:`;
+    if (!name.startsWith(prefix)) continue;
+    const target = name.slice(prefix.length);
+    const levels = columns.map((c) => c.name)
+      .filter((n) => n.startsWith(prefix) && n.slice(prefix.length) !== '__other__')
+      .map((n) => n.slice(prefix.length));
+    const actual = levels.includes(comp[key]) ? comp[key] : '__other__';
+    return actual === target ? 1 : 0;
+  }
+  if (name.startsWith('chain:')) return comp.chains.includes(name.slice(6)) ? 1 : 0;
+  return 0;
+}
+
+function refitValueAudit() {
+  const columns = R.evidence.value.columns || [];
+  if (!columns.length || !R.comps?.length) return { matched: 0, total: 0, maxDiff: Infinity, ok: false };
+  const x = R.comps.map((comp) => columns.map((col) => compColumnValue(comp, col, columns)));
+  const y = R.comps.map((comp) => Math.log10(Math.max(1, comp.mcap_usd)));
+  const fit = huberFitClient(x, y, columns.map((col) => col.penalty), 4);
+  const diffs = columns.map((col, i) => Math.abs((fit.beta[i] ?? NaN) - (R.evidence.value.coefficients[col.name] ?? NaN)));
+  const tolerance = 0.000005000001;
+  const matched = diffs.filter((d) => d <= tolerance).length;
+  return { matched, total: columns.length, maxDiff: Math.max(...diffs), ok: matched === columns.length };
+}
+
 // Checks the page can recompute for itself, so the screenshots and the code
 // can be compared rather than trusted.
 function renderSelfChecks() {
@@ -315,10 +420,12 @@ function renderSelfChecks() {
     const launch = Math.min(r.formula.cap_ceiling_usd, 10 ** r.formula.value_prediction_log10);
     return Math.abs(launch * r.token_odds - r.implied_value_usd) / Math.max(1, r.implied_value_usd) < 0.002;
   }).length;
+  const valueRefit = refitValueAudit();
   const checks = [
     [`checksum ${checksum} recomputed`, true],
     [`ranks ordered; implied never rises`, inOrder && monotonic],
     [`implied rederives ${rederived}/${rows.length}`, rederived === rows.length],
+    [`browser curve refit ${valueRefit.matched}/${valueRefit.total} coefficients`, valueRefit.ok],
     [`watchlist ${a.rankedWatchlist}/${a.watchlistTotal ?? a.rankedWatchlist}`, a.rankedWatchlist === (a.watchlistTotal ?? a.rankedWatchlist)],
     ['zero live-token rows', allPre],
     [`collision-safe: ${R.evidence.value.economies} economies/${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
