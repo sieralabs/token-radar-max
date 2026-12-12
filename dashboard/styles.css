@@ -188,6 +188,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .detail-section:not([data-section="formula"]):not([data-section="economics"]){display:none}
 .shot-cover.has-detail .detail>.detail-grid div:nth-last-child(-n+3){display:none}
 .shot-cover.has-detail .ladder-table th,.shot-cover.has-detail .ladder-table td{padding:1.5px 4px;font-size:9.2px}
+.shot-cover.has-detail .ladder-table th:nth-child(4),.shot-cover.has-detail .ladder-table td:nth-child(4){display:none}
 .shot-cover.has-detail .sens-matrix th,.shot-cover.has-detail .sens-matrix td{padding:2px 4px;font-size:8.5px}
 .shot-cover.has-detail .coding{display:none}
 .shot-cover.has-detail .detail .close{display:none}
