@@ -389,12 +389,14 @@ function rangeHtml(row) {
   const lo = Math.max(1, row.implied_p25_usd);
   const hi = Math.max(lo, row.implied_p75_usd);
   const max = rangeScale;
-  const l = Math.min(96, lo / max * 100);
-  const w = Math.max(4, Math.min(98, hi / max * 100) - l);
-  const m = Math.min(99, row.implied_value_usd / max * 100);
+  const pos = (v) => Math.sqrt(Math.max(0, v) / max) * 100;
+  const l = Math.min(96, pos(lo));
+  const w = Math.max(4, Math.min(98, pos(hi)) - l);
+  const m = Math.min(99, pos(row.implied_value_usd));
   const rawLaunch = 10 ** row.formula.value_prediction_log10;
+  const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const capTag = rawLaunch > row.launch_value_usd * 1.01 ? 'cap ' : '';
-  return `<div class="rangebox"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
