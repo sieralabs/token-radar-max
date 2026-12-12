@@ -725,7 +725,7 @@ function openDetail(slug, keepSection = false) {
       ['if token launches', fmt.money(row.launch_value_usd)],
       ['× launch odds', fmt.pct(row.token_odds, 1)],
       ['= implied value', fmt.money(row.implied_value_usd)],
-    ])}</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
+    ])}</div><div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} > 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
