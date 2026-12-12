@@ -252,7 +252,10 @@ function makeColumns(rows: Row[], groups: Set<string>): Col[] {
       });
     }
   }
-  return columns;
+  // Drop exact all-zero columns (for example missingness indicators absent
+  // from a clean court). Their coefficient is identically zero, so removing
+  // them changes no prediction while keeping the printed equation honest.
+  return columns.filter((c) => c.name === 'intercept' || rows.some((r) => c.value(r) !== 0));
 }
 
 const rowVec = (r: Row, columns: Col[]): number[] => columns.map((c) => c.value(r));
@@ -962,7 +965,7 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat ${profile.weeklyActions === 1 ? 'one genuine interaction' : `${profile.weeklyActions} genuine interactions`} on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
-    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above the fixed 8% risk ceiling; otherwise unwind after the token event in two or three transactions inside the final weekly review, budgeting the matching $${econ.entrySlippage.toFixed(2)} exit spread or slippage already inside the round-trip cost. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
+    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot (below ${fmtUsd(row.p.tvl_usd * 0.7)}), withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above the fixed 8% risk ceiling; otherwise unwind after the token event in two or three transactions inside the final weekly review, budgeting the matching $${econ.entrySlippage.toFixed(2)} exit spread or slippage already inside the round-trip cost. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
 }
 
