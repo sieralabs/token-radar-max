@@ -282,7 +282,7 @@ const pick = <T>(arr: T[], idx: number[]): T[] => idx.map((i) => arr[i]!);
 // if the folds happen to like it.
 
 interface ValueMetrics { tenfold: number; walkforward: number; rolling: number }
-interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number }
+interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; temporalSiblingTrainTokens?: number; temporalSiblingRewrites?: number }
 
 const fitValueOn = (rows: Row[], caps: number[], columns: Col[]) =>
   huberFit(designMatrix(rows, columns), caps.map((v) => Math.log10(Math.max(1, v))), penaltiesOf(columns), 4);
@@ -373,10 +373,14 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   const dated = datedIndices(rows);
   let walkP: number[] = [];
   let walkY: number[] = [];
+  let temporalSiblingTrainTokens = 0;
+  let temporalSiblingRewrites = 0;
   if (dated.length >= 30) {
     const cut = Math.floor(dated.length * 0.7);
     const trainIdx = dated.slice(0, cut);
     const temporalRows = rowsWithTrainSiblingCounts(rows, trainIdx);
+    temporalSiblingTrainTokens = trainIdx.filter((i) => isTokenRecorded(rows[i]!.p)).length;
+    temporalSiblingRewrites = temporalRows.filter((r, i) => r.familyToken !== rows[i]!.familyToken).length;
     const trainRows = pick(temporalRows, trainIdx);
     const columns = makeColumns(trainRows, groups);
     const testIdx = dated.slice(cut);
@@ -389,6 +393,8 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
     tenfoldAuc: auc(outcome, pred),
     walkBrier: walkY.length ? brier(walkY, walkP) : NaN,
     walkAuc: walkY.length ? auc(walkY, walkP) : NaN,
+    temporalSiblingTrainTokens,
+    temporalSiblingRewrites,
     columns: finalColumns,
   };
 }
@@ -510,6 +516,8 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     tenfoldAuc: core.tenfoldAuc,
     walkBrier: core.walkBrier,
     walkAuc: core.walkAuc,
+    temporalSiblingTrainTokens: core.temporalSiblingTrainTokens,
+    temporalSiblingRewrites: core.temporalSiblingRewrites,
   };
   const coreAblations = coreIds.map((id) => {
     const spec = ODDS_TERMS.find((t) => t.id === id)!;
@@ -550,6 +558,8 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
           tenfoldAuc: trial.tenfoldAuc,
           walkBrier: trial.walkBrier,
           walkAuc: trial.walkAuc,
+          temporalSiblingTrainTokens: trial.temporalSiblingTrainTokens,
+          temporalSiblingRewrites: trial.temporalSiblingRewrites,
         };
         winnerGain = g;
       }
@@ -1334,7 +1344,11 @@ export function buildRadar(snapshot: Snapshot) {
       rows: peerRows.length,
       positives: peerOutcome.reduce((a, b) => a + b, 0),
       peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
-      temporalSiblingAudit: 'walk-forward recomputes slug-root sibling counts from each pre-cutoff training prefix',
+      temporalSiblingAudit: {
+        method: 'walk-forward recomputes slug-root sibling counts from each pre-cutoff training prefix',
+        trainTokens: oddsSel.finalMetrics.temporalSiblingTrainTokens ?? 0,
+        rewrittenRows: oddsSel.finalMetrics.temporalSiblingRewrites ?? 0,
+      },
       calibration,
       metrics: oddsSel.finalMetrics,
       seedNoise: oddsSeedNoise,

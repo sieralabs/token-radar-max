@@ -322,7 +322,7 @@ function renderSelfChecks() {
     [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
     ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
     ['missing date is not positive evidence', !('ageMissing' in R.evidence.odds.coefficients)],
-    ['WF sibling counts pre-cutoff', Boolean(R.evidence.odds.temporalSiblingAudit)],
+    [`WF sibling counts pre-cutoff (${R.evidence.odds.temporalSiblingAudit.rewrittenRows} rows)`, R.evidence.odds.temporalSiblingAudit.rewrittenRows > 0],
     ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'no economic mechanism')],
     ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
@@ -365,9 +365,11 @@ function renderValidation() {
     .map(([name, beta]) => `${esc(name.slice(6))} ${beta >= 0 ? '+' : ''}${beta.toFixed(2)}`)
     .join(' · ');
   const sn = o.seedNoise;
+  const oddsCore = o.table.find((t) => t.decision === 'core, kept') || { tenfoldBrier: NaN, walkBrier: NaN };
   $('#oddsNotes').innerHTML = [
     ['estimand', 'Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee.'],
     ['missing age', 'Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor.'],
+    ['core ablation', `Dropping age/TVL/growth from the mechanistic core gives 10-fold/WF Brier ${o.coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${fmt.fixed(a.tenfoldBrier, 3)}/${fmt.fixed(a.walkBrier, 3)}`).join(' · ')} versus core ${fmt.fixed(oddsCore.tenfoldBrier, 3)}/${fmt.fixed(oddsCore.walkBrier, 3)}. Age carries most of the odds signal; TVL and growth are retained as required controls.`],
     ['term hygiene', 'The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts only from each pre-cutoff training prefix; random folds retain the sealed-snapshot transductive input. Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.'],
     ['rank uncertainty', 'Ranks use central-90% paired bootstrap intervals.'],
     ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${o.chainAblation.meanImprovement >= 0 ? '+' : ''}${o.chainAblation.meanImprovement.toFixed(4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
