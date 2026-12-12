@@ -205,7 +205,7 @@ function renderCards() {
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} below-4% cap/TVL rows excluded`],
-    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
+    ['Value validation', fmt.mult(ev.value.metrics.rolling), `rolling-origin median miss · fixed WF ${fmt.mult(ev.value.metrics.walkforward)} · LOO ${fmt.mult(ev.value.heldout.medianMissX)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
@@ -326,8 +326,8 @@ function renderValidation() {
   $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}</span>`;
   $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
   $('#valueTerms').innerHTML = termTable(
-    ['term / tournament row', '10-fold miss', 'walk-fwd miss'],
-    v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward)]),
+    ['term / tournament row', '10-fold miss', 'walk-fwd miss', 'rolling miss'],
+    v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward), fmt.mult(t.rolling)]),
     v.table,
   );
   $('#oddsTerms').innerHTML = termTable(
@@ -344,8 +344,8 @@ function renderValidation() {
     ['range construction', 'Empirical residual bands around the uncapped fitted curve, not decorative ±20% bars. White tick = uncapped curve center; navy tick = capped decision point; exact endpoints are printed.'],
     ['p85 guard', 'The clean-comps p85 ceiling is a no-extrapolation guard outside validation scores. Where it binds, ordering is intentionally mostly odds ordering; it applies only to the point estimate.'],
     ['interval validation', `Curves and inner out-of-fold residual quantiles are refit inside each training split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence.`],
-    ['untrimmed sensitivity', `The same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented liquid-comp exclusion is not hidden.`],
-    ['curve seed audit', `Across ${v.curveAblation.seeds} deterministic reseeds, large-size curvature improves mean ten-fold miss by ${v.curveAblation.meanImprovement >= 0 ? '+' : ''}${v.curveAblation.meanImprovement.toFixed(3)} miss-factor points with a positive sign in ${v.curveAblation.positiveSeeds}/${v.curveAblation.seeds} seeds (range ${v.curveAblation.improvementRange[0].toFixed(3)} to ${v.curveAblation.improvementRange[1].toFixed(3)}). It is a fitted association bounded by the p85 guard, not a causal extrapolation claim.`],
+    ['untrimmed sensitivity', `The same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)} / ${fmt.mult(us.rolling)}, so the documented liquid-comp exclusion is not hidden.`],
+    ['rolling-origin audit', `Rolling validation refits at four origins and takes the median of the window medians: final ${fmt.mult(v.metrics.rolling)} versus ${fmt.mult(v.table.find((t) => t.term === 'large-size curvature')?.rolling ?? NaN)} with large-size curvature. Curvature improves the random ten-fold and one fixed split but degrades the rolling time check, so it is rejected as extrapolation risk rather than hidden.`],
     ['association caveat', 'The single-chain-focus coefficient is a fitted cross-sectional association, not a causal claim.'],
   ].map(noteCard).join('');
   const chainEffects = Object.entries(o.coefficients)
@@ -380,7 +380,7 @@ function validationSummaryHtml() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
   const rowsHtml = [
-    ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · LOO ${fmt.mult(v.heldout.medianMissX)}`],
+    ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · ${fmt.mult(v.metrics.rolling)} rolling · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
     ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
     ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
@@ -392,9 +392,9 @@ function validationSummaryHtml() {
 function detailTournamentsHtml() {
   const table = (title, headings, rowsHtml) => `<div class="tour-panel"><div class="tour-title">${esc(title)}</div><table class="tour-table"><thead><tr><th>${esc(headings[0])}</th>${headings.slice(1).map((h) => `<th class="num">${esc(h)}</th>`).join('')}<th>decision</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
   const row = (term, cells, decision, note = '') => `<tr><td class="term">${esc(term)}${note ? `<span class="tour-note">${esc(note)}</span>` : ''}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}<td class="${decisionClass(decision)}">${esc(decision)}</td></tr>`;
-  const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward)], t.decision, t.note)).join('');
+  const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward), fmt.mult(t.rolling)], t.decision, t.note)).join('');
   const odds = R.evidence.odds.table.map((t) => row(t.term, [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)], t.decision, t.note)).join('');
-  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism. Across ${R.evidence.odds.seedNoise.seeds} deterministic fold reseeds its mean Brier edge is only ${R.evidence.odds.seedNoise.placeboMeanAdvantage.toFixed(4)}, within fold noise. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
+  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd', 'rolling'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism. Across ${R.evidence.odds.seedNoise.seeds} deterministic fold reseeds its mean Brier edge is only ${R.evidence.odds.seedNoise.placeboMeanAdvantage.toFixed(4)}, within fold noise. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
 }
 
 function renderExclusions() {
@@ -455,7 +455,7 @@ function rangeHtml(row) {
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const rangeMoney = (n) => (n >= 1e6 ? '$' + nf1.format(n / 1e6) + 'M' : fmt.money(n));
   const compactRange = (a, b) => a >= 1e6 && b >= 1e6 ? `$${nf1.format(a / 1e6)}–${nf1.format(b / 1e6)}M` : `${rangeMoney(a)}–${rangeMoney(b)}`;
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">50% ${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${rawLaunch > row.launch_value_usd * 1.01 ? ' <span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''} <span class="rangelabel">50% ${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {

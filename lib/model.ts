@@ -277,11 +277,11 @@ const pick = <T>(arr: T[], idx: number[]): T[] => idx.map((i) => arr[i]!);
 // ---------------------------------------------------------------------------
 // Model selection tournaments
 //
-// Terms are added greedily; a candidate stays only when both validation
+// Terms are added greedily; a candidate stays only when all three validation
 // passes improve by at least 0.5%. The placebo column is never kept even
 // if the folds happen to like it.
 
-interface ValueMetrics { tenfold: number; walkforward: number }
+interface ValueMetrics { tenfold: number; walkforward: number; rolling: number }
 interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number }
 
 const fitValueOn = (rows: Row[], caps: number[], columns: Col[]) =>
@@ -309,6 +309,7 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed 
   const tenfold = missFactor(caps, pred, rows.map((_, i) => i));
   const dated = datedIndices(rows);
   let walkforward = NaN;
+  let rolling = NaN;
   if (dated.length >= 20) {
     const cut = Math.floor(dated.length * 0.7);
     const trainRows = pick(rows, dated.slice(0, cut));
@@ -316,8 +317,26 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed 
     const fit = fitValueOn(trainRows, pick(caps, dated.slice(0, cut)), columns);
     const testIdx = dated.slice(cut);
     walkforward = median(testIdx.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - dot(rowVec(rows[i]!, columns), fit.beta))));
+
+    // Rolling-origin is the less fragile time check: instead of trusting one
+    // 70/30 split, refit at four origins and summarize each window's median
+    // miss. Dummy vocabularies are again selected inside each training slice.
+    const horizon = Math.max(3, Math.floor(dated.length * 0.15));
+    const windowMedians: number[] = [];
+    for (const frac of [0.5, 0.6, 0.7, 0.8]) {
+      const rollingCut = Math.floor(dated.length * frac);
+      const rollingEnd = Math.min(dated.length, rollingCut + horizon);
+      const rollingTrain = dated.slice(0, rollingCut);
+      const rollingTest = dated.slice(rollingCut, rollingEnd);
+      if (rollingTrain.length < 8 || rollingTest.length < 3) continue;
+      const rollingRows = pick(rows, rollingTrain);
+      const rollingColumns = makeColumns(rollingRows, groups);
+      const rollingFit = fitValueOn(rollingRows, pick(caps, rollingTrain), rollingColumns);
+      windowMedians.push(median(rollingTest.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - dot(rowVec(rows[i]!, rollingColumns), rollingFit.beta)))));
+    }
+    rolling = windowMedians.length ? median(windowMedians) : NaN;
   }
-  return { tenfold, walkforward, columns: finalColumns };
+  return { tenfold, walkforward, rolling, columns: finalColumns };
 }
 
 function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026): OddsMetrics & { columns: Col[] } {
@@ -383,38 +402,38 @@ const ODDS_TERMS: { id: string; label: string }[] = [
 
 /**
  * Forward-greedy term tournament: at each step every remaining candidate is
- * tried against the selected set, and the candidate improving BOTH ten-fold
- * and walk-forward by at least 0.5% with the largest combined relative gain
+ * tried against the selected set, and the candidate improving ten-fold, fixed-origin walk-forward,
+ * and rolling-origin validation by at least 0.5% with the largest combined relative gain
  * is kept (ties break on VALUE_TERMS order). This removes the order bias of
  * a fixed sequence: a term that helps against the current model is admitted
  * no matter where it sits in the list. The placebo is evaluated once against
  * the final model and rejected even when the folds happen to like it.
  */
 function selectValueModel(rows: Row[], caps: number[]) {
-  const table: { term: string; tenfold: number; walkforward: number; decision: string; note?: string }[] = [];
+  const table: { term: string; tenfold: number; walkforward: number; rolling: number; decision: string; note?: string }[] = [];
   const flat = evalValueGroups(rows, caps, new Set());
-  table.push({ term: 'flat median multiple', tenfold: flat.tenfold, walkforward: flat.walkforward, decision: 'baseline' });
+  table.push({ term: 'flat median multiple', tenfold: flat.tenfold, walkforward: flat.walkforward, rolling: flat.rolling, decision: 'baseline' });
   const size = evalValueGroups(rows, caps, new Set(['size']));
-  table.push({ term: 'size curve, log TVL', tenfold: size.tenfold, walkforward: size.walkforward, decision: 'core, kept' });
+  table.push({ term: 'size curve, log TVL', tenfold: size.tenfold, walkforward: size.walkforward, rolling: size.rolling, decision: 'core, kept' });
   const current = new Set<string>(['size']);
-  let best: ValueMetrics = { tenfold: size.tenfold, walkforward: size.walkforward };
+  let best: ValueMetrics = { tenfold: size.tenfold, walkforward: size.walkforward, rolling: size.rolling };
   const remaining = VALUE_TERMS.filter((t) => t.id !== 'placebo');
   const finalTrial = new Map<string, ValueMetrics>();
-  const qualifies = (t: ValueMetrics) => t.tenfold < best.tenfold * 0.995 && t.walkforward < best.walkforward * 0.995;
+  const qualifies = (t: ValueMetrics) => t.tenfold < best.tenfold * 0.995 && t.walkforward < best.walkforward * 0.995 && t.rolling < best.rolling * 0.995;
   const gain = (t: ValueMetrics) =>
-    (best.tenfold - t.tenfold) / best.tenfold + (best.walkforward - t.walkforward) / best.walkforward;
+    (best.tenfold - t.tenfold) / best.tenfold + (best.walkforward - t.walkforward) / best.walkforward + (best.rolling - t.rolling) / best.rolling;
   for (let step = 1; remaining.length > 0; step++) {
     let winner = -1;
     let winnerMetrics: ValueMetrics | null = null;
     let winnerGain = -Infinity;
     for (let i = 0; i < remaining.length; i++) {
       const trial = evalValueGroups(rows, caps, new Set([...current, remaining[i]!.id]));
-      finalTrial.set(remaining[i]!.id, { tenfold: trial.tenfold, walkforward: trial.walkforward });
+      finalTrial.set(remaining[i]!.id, { tenfold: trial.tenfold, walkforward: trial.walkforward, rolling: trial.rolling });
       if (!qualifies(trial)) continue;
       const g = gain(trial);
       if (g > winnerGain + 1e-12) {
         winner = i;
-        winnerMetrics = { tenfold: trial.tenfold, walkforward: trial.walkforward };
+        winnerMetrics = { tenfold: trial.tenfold, walkforward: trial.walkforward, rolling: trial.rolling };
         winnerGain = g;
       }
     }
@@ -422,15 +441,15 @@ function selectValueModel(rows: Row[], caps: number[]) {
     const term = remaining.splice(winner, 1)[0]!;
     current.add(term.id);
     best = winnerMetrics!;
-    table.push({ term: term.label, tenfold: best.tenfold, walkforward: best.walkforward, decision: 'kept', note: `forward greedy, step ${step}` });
+    table.push({ term: term.label, tenfold: best.tenfold, walkforward: best.walkforward, rolling: best.rolling, decision: 'kept', note: `forward greedy, step ${step}` });
   }
   for (const term of remaining) {
     const t = finalTrial.get(term.id)!;
-    table.push({ term: term.label, tenfold: t.tenfold, walkforward: t.walkforward, decision: 'rejected', note: 'trial vs final model' });
+    table.push({ term: term.label, tenfold: t.tenfold, walkforward: t.walkforward, rolling: t.rolling, decision: 'rejected', note: 'trial vs final model' });
   }
   const placebo = VALUE_TERMS.find((t) => t.id === 'placebo')!;
   const p = evalValueGroups(rows, caps, new Set([...current, 'placebo']));
-  table.push({ term: placebo.label, tenfold: p.tenfold, walkforward: p.walkforward, decision: 'rejected', note: 'no economic mechanism' });
+  table.push({ term: placebo.label, tenfold: p.tenfold, walkforward: p.walkforward, rolling: p.rolling, decision: 'rejected', note: 'no economic mechanism' });
   return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
 }
 
@@ -1259,6 +1278,7 @@ export function buildRadar(snapshot: Snapshot) {
         groups: untrimmedValueSel.groups,
         tenfold: round(untrimmedValueSel.finalMetrics.tenfold, 5),
         walkforward: round(untrimmedValueSel.finalMetrics.walkforward, 5),
+        rolling: round(untrimmedValueSel.finalMetrics.rolling, 5),
       },
       table: valueSel.table,
       capCeiling,
