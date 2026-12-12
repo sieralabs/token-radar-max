@@ -293,13 +293,13 @@ const fitOddsOn = (rows: Row[], outcome: number[], columns: Col[], iterations: n
 const missFactor = (caps: number[], predLog: number[], idx: number[]): number =>
   median(idx.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - predLog[i]!)));
 
-function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>): ValueMetrics & { columns: Col[] } {
+function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed = 20261114): ValueMetrics & { columns: Col[] } {
   // Dummy vocabularies are refit inside every validation split: frequency is
   // unsupervised, but even that information should not cross the fold boundary.
   const finalColumns = makeColumns(rows, groups);
   const n = rows.length;
   const pred = new Array<number>(n).fill(NaN);
-  for (const held of folds(n, 10, 20261114)) {
+  for (const held of folds(n, 10, seed)) {
     const train = complementIndices(n, held);
     const columns = makeColumns(pick(rows, train), groups);
     const fit = fitValueOn(pick(rows, train), pick(caps, train), columns);
@@ -866,22 +866,24 @@ export function buildRadar(snapshot: Snapshot) {
   const familyProxies = consolidateTokenEconomies(snapshot.protocols);
   const familyRows = familyProxies.map((p) => toRow(p, snapshot.as_of, medianAge, siblingTokenSlugs));
 
-  // Value comparable court: positive-cap token economies, with the lowest
-  // quintile by cap/TVL dropped — stale or discount outliers that distort
-  // the curve more than they inform it. Sort by ratio then slug so the cut
-  // is fully deterministic.
+  // Value comparable court: positive-cap token economies liquid enough to
+  // describe the conditional successful-launch value being estimated. The
+  // fixed round-number floor (market cap at least 4% of TVL) is deterministic
+  // and does not adapt to validation folds; rows below it are stale, impaired
+  // or discount outliers rather than evidence for that liquid-launch curve.
+  // Sort by ratio then slug so all downstream tie behavior is deterministic.
+  const liquidCapTvlFloor = 0.04;
   const rawPositiveComps = familyRows.filter((r) => r.p.mcap_usd !== null && r.p.mcap_usd > 0 && r.p.tvl_usd > 0);
-  const dropCount = Math.ceil(rawPositiveComps.length * 0.2);
   const byRatio = rawPositiveComps
     .slice()
     .sort((a, b) => (a.p.mcap_usd! / a.p.tvl_usd) - (b.p.mcap_usd! / b.p.tvl_usd) || (a.p.slug < b.p.slug ? -1 : 1));
-  const droppedComps = byRatio.slice(0, dropCount);
-  const valueCompRows = byRatio.slice(dropCount);
+  const droppedComps = byRatio.filter((r) => r.p.mcap_usd! / r.p.tvl_usd < liquidCapTvlFloor);
+  const valueCompRows = byRatio.filter((r) => r.p.mcap_usd! / r.p.tvl_usd >= liquidCapTvlFloor);
   const valueCaps = valueCompRows.map((r) => r.p.mcap_usd!);
   const valueSel = selectValueModel(valueCompRows, valueCaps);
   // Sensitivity, not a second hidden model: rerun the same forward-greedy
   // tournament on the untrimmed positive-cap court so the cost of the
-  // documented low-ratio exclusion is visible rather than merely asserted.
+  // documented liquid-comp exclusion is visible rather than merely asserted.
   const untrimmedCaps = byRatio.map((r) => r.p.mcap_usd!);
   const untrimmedValueSel = selectValueModel(byRatio, untrimmedCaps);
   const valueFit = fitValueOn(valueCompRows, valueCaps, valueSel.columns);
@@ -913,6 +915,40 @@ export function buildRadar(snapshot: Snapshot) {
     placeboMeanAdvantage: round(mean(seedNoiseRows.map((r) => r.advantage)), 5),
     finalRangeBrier: [round(Math.min(...seedNoiseRows.map((r) => r.finalMetric)), 5), round(Math.max(...seedNoiseRows.map((r) => r.finalMetric)), 5)],
     placeboRangeBrier: [round(Math.min(...seedNoiseRows.map((r) => r.placeboMetric)), 5), round(Math.max(...seedNoiseRows.map((r) => r.placeboMetric)), 5)],
+  };
+
+  const oddsWithoutChain = new Set([...finalOddsSet].filter((g) => g !== 'chainEffects'));
+  const chainAblationRows = finalOddsSet.has('chainEffects')
+    ? seedNoiseRows.map(({ seed }) => {
+      const withoutMetric = evalOddsGroups(peerRows, peerOutcome, oddsWithoutChain, seed).tenfoldBrier;
+      const withMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed).tenfoldBrier;
+      return { seed, withoutMetric, withMetric, improvement: withoutMetric - withMetric };
+    })
+    : [];
+  const chainAblation = {
+    method: '20 deterministic reseeds; positive improvement means chain-ecosystem controls lower Brier versus the same model without them',
+    seeds: chainAblationRows.length,
+    meanImprovement: chainAblationRows.length ? round(mean(chainAblationRows.map((r) => r.improvement)), 5) : 0,
+    positiveSeeds: chainAblationRows.filter((r) => r.improvement > 0).length,
+    improvementRange: chainAblationRows.length ? [round(Math.min(...chainAblationRows.map((r) => r.improvement)), 5), round(Math.max(...chainAblationRows.map((r) => r.improvement)), 5)] : [0, 0],
+  };
+
+  const finalValueSet = new Set(valueSel.groups);
+  const valueWithoutCurve = new Set([...finalValueSet].filter((g) => g !== 'sizeCurve'));
+  const curveAblationRows = finalValueSet.has('sizeCurve')
+    ? Array.from({ length: 20 }, (_, k) => {
+      const seed = 20261114 + k * 7919;
+      const withoutMetric = evalValueGroups(valueCompRows, valueCaps, valueWithoutCurve, seed).tenfold;
+      const withMetric = evalValueGroups(valueCompRows, valueCaps, finalValueSet, seed).tenfold;
+      return { seed, withoutMetric, withMetric, improvement: withoutMetric - withMetric };
+    })
+    : [];
+  const curveAblation = {
+    method: '20 deterministic reseeds; positive improvement means large-size curvature lowers median miss versus the same model without it',
+    seeds: curveAblationRows.length,
+    meanImprovement: curveAblationRows.length ? round(mean(curveAblationRows.map((r) => r.improvement)), 5) : 0,
+    positiveSeeds: curveAblationRows.filter((r) => r.improvement > 0).length,
+    improvementRange: curveAblationRows.length ? [round(Math.min(...curveAblationRows.map((r) => r.improvement)), 5), round(Math.max(...curveAblationRows.map((r) => r.improvement)), 5)] : [0, 0],
   };
 
   // Out-of-fold calibration for the odds model: every peer's prediction comes
@@ -1215,6 +1251,7 @@ export function buildRadar(snapshot: Snapshot) {
       entityResolution: 'collision-safe: identical gecko ids merge; identical tickers merge only with non-conflicting gecko ids plus slug-name evidence',
       rawPositiveComps: rawPositiveComps.length,
       droppedLowRatioComps: droppedComps.length,
+      liquidCapTvlFloor,
       cleanComps: valueCompRows.length,
       metrics: valueSel.finalMetrics,
       untrimmedSensitivity: {
@@ -1235,6 +1272,7 @@ export function buildRadar(snapshot: Snapshot) {
       centralCoverage: centralHits / residuals.length,
       wideCoverage: wideHits / residuals.length,
       intervalValidation,
+      curveAblation,
       coefficients: coefficients(valueSel.columns, valueFit.beta),
     },
     odds: {
@@ -1245,6 +1283,7 @@ export function buildRadar(snapshot: Snapshot) {
       calibration,
       metrics: oddsSel.finalMetrics,
       seedNoise: oddsSeedNoise,
+      chainAblation,
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
     },

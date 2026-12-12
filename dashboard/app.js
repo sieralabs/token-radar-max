@@ -204,9 +204,9 @@ function renderCards() {
   const iv = ev.value.intervalValidation;
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
-    ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
+    ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} below-4% cap/TVL rows excluded`],
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
-    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
+    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
@@ -323,8 +323,8 @@ function renderSelfChecks() {
 function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
-  $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
-  $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge ${o.seedNoise.placeboMeanAdvantage.toFixed(4)}`;
+  $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}</span>`;
+  $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
   $('#valueTerms').innerHTML = termTable(
     ['term / tournament row', '10-fold miss', 'walk-fwd miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward)]),
@@ -337,14 +337,31 @@ function renderValidation() {
   );
   const iv = v.intervalValidation;
   const us = v.untrimmedSensitivity;
-  $('#valuePanel .note').innerHTML += ` <b>Interval validation:</b> curves are refit inside each training split and interval quantiles come from inner out-of-fold residuals inside that split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence. <b>Untrimmed sensitivity:</b> the same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented low-ratio exclusion is not hidden.`;
+  const noteCard = ([title, body]) => `<div class="note-card"><b>${esc(title)}</b><span>${body}</span></div>`;
+  $('#valueNotes').innerHTML = [
+    ['court', 'Collision-safe token economies with a positive cap; rows below the documented fixed 4% cap/TVL liquid-comp floor are excluded from the comparable court.'],
+    ['selection', 'Every remaining term is tried against the selected set; it stays only when deterministic ten-fold and time-ordered walk-forward both improve. Dummy vocabularies are reselected inside each training split.'],
+    ['range construction', 'Empirical residual bands around the uncapped fitted curve, not decorative ±20% bars. White tick = uncapped curve center; navy tick = capped decision point; exact endpoints are printed.'],
+    ['p85 guard', 'The clean-comps p85 ceiling is a no-extrapolation guard outside validation scores. Where it binds, ordering is intentionally mostly odds ordering; it applies only to the point estimate.'],
+    ['interval validation', `Curves and inner out-of-fold residual quantiles are refit inside each training split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence.`],
+    ['untrimmed sensitivity', `The same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented liquid-comp exclusion is not hidden.`],
+    ['curve seed audit', `Across ${v.curveAblation.seeds} deterministic reseeds, large-size curvature improves mean ten-fold miss by ${v.curveAblation.meanImprovement >= 0 ? '+' : ''}${v.curveAblation.meanImprovement.toFixed(3)} miss-factor points with a positive sign in ${v.curveAblation.positiveSeeds}/${v.curveAblation.seeds} seeds (range ${v.curveAblation.improvementRange[0].toFixed(3)} to ${v.curveAblation.improvementRange[1].toFixed(3)}). It is a fitted association bounded by the p85 guard, not a causal extrapolation claim.`],
+    ['association caveat', 'The single-chain-focus coefficient is a fitted cross-sectional association, not a causal claim.'],
+  ].map(noteCard).join('');
   const chainEffects = Object.entries(o.coefficients)
     .filter(([name]) => name.startsWith('chain:'))
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([name, beta]) => `${esc(name.slice(6))} ${beta >= 0 ? '+' : ''}${beta.toFixed(2)}`)
     .join(' · ');
   const sn = o.seedNoise;
-  $('#oddsPanel .note').innerHTML += ` <b>Shrunk chain effects:</b> ${chainEffects}. <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`;
+  $('#oddsNotes').innerHTML = [
+    ['estimand', 'Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee.'],
+    ['missing age', 'Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor.'],
+    ['term hygiene', 'The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.'],
+    ['rank uncertainty', 'Ranks use central-90% paired bootstrap intervals.'],
+    ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${o.chainAblation.meanImprovement >= 0 ? '+' : ''}${o.chainAblation.meanImprovement.toFixed(4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
+    ['fold-seed audit', `Across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`],
+  ].map(noteCard).join('');
 }
 
 const decisionClass = (d) => (d.includes('kept') ? 'kept' : d.includes('rejected') ? 'rejected' : 'baseline');
@@ -438,8 +455,9 @@ function rangeHtml(row) {
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const curveImplied = rawLaunch * row.token_odds;
   const curveText = curveImplied >= 1e6 ? '$' + nf0.format(curveImplied / 1e6) + 'M' : fmt.money(curveImplied);
-  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? `cap · curve ${curveText} · ` : '';
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? `cap·curve ${curveText} · ` : '';
+  const rangeMoney = (n) => (n >= 1e6 ? '$' + nf1.format(n / 1e6) + 'M' : fmt.money(n));
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}50% ${rangeMoney(lo)}–${rangeMoney(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -570,7 +588,7 @@ function sensitivity(row) {
   const head = `<tr><th>net \\ drop</th>${drops.map((d) => `<th>${d}%</th>`).join('')}</tr>`;
   const body = positions.map((p) => `<tr><th>${fmt.money(p)}</th>${drops.map((d) => {
     const e = recompute(row, p, d, state.weeks, state.participation);
-    return `<td class="verdict-cell ${e.verdict}" title="net ${fmt.money(e.net)} · ${e.verdict} · ${fmt.money(e.netPerHour)}/h">${fmt.money(e.net)}<br><span>${e.verdict}</span></td>`;
+    return `<td class="verdict-cell ${e.verdict}${p === state.position && d === state.drop ? ' active' : ''}" title="net ${fmt.money(e.net)} · ${e.verdict} · ${fmt.money(e.netPerHour)}/h">${fmt.money(e.net)}<br><span>${e.verdict}</span></td>`;
   }).join('')}</tr>`).join('');
   return `<table class="sens-matrix">${head}${body}</table><p class="note">Net after fees + slippage + carry at ${state.weeks} weeks and ${state.participation}% participation.</p>`;
 }
@@ -632,7 +650,7 @@ function ladderHtml(vAudit, capCeiling, row) {
   const termLabel = (name) => ({
     ltv: 'TVL size',
     ltv2: 'large-size curve',
-    chainz: 'single-chain focus',
+    chainz: 'single-chain',
     growth: '7-day growth',
     ageSqrt: 'time without token',
   })[name] || name;
@@ -725,6 +743,8 @@ function scatterHtml(row, coefMap) {
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5" fill="none" stroke="#b74b43" stroke-width="1.8"/>
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="1.8" fill="#b74b43"/>
     ${ticks.join('')}
+    <text x="${W - 8}" y="${H - 1}" font-size="8" fill="#8a8570" text-anchor="end">TVL</text>
+    <text x="4" y="12" font-size="8" fill="#8a8570" text-anchor="start">market cap</text>
   </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value${cappedPoint ? ' after the p85 ceiling; the uncapped blue curve intentionally remains above it' : ''}.</p>`;
 }
 
@@ -767,13 +787,13 @@ function counterfactualHtml(row, vc, oc, oSum) {
 function calibHtml() {
   const bins = R.evidence.odds.calibration.bins;
   if (!bins || !bins.length) return '';
-  const W = 150;
-  const H = 120;
+  const W = 180;
+  const H = 135;
   const px = (v) => 18 + v * (W - 26);
   const py = (v) => H - 16 - v * (H - 24);
   const diag = `<line x1="${px(0)}" y1="${py(0)}" x2="${px(1)}" y2="${py(1)}" stroke="#c8bf9f" stroke-dasharray="3 2"/>`;
   const pts = bins.map((b) => `<circle cx="${px(b.meanPred).toFixed(1)}" cy="${py(b.realized).toFixed(1)}" r="${(1.5 + b.n / 30).toFixed(1)}" fill="#16847b" fill-opacity="0.8"><title>pred ${b.meanPred} → realized ${b.realized} (n=${b.n})</title></circle>`).join('');
-  const labels = `<text x="${px(0)}" y="${H - 4}" font-size="7.5" fill="#8a8570">0</text><text x="${px(1)}" y="${H - 4}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text>`;
+  const labels = `<text x="${px(0)}" y="${H - 12}" font-size="7.5" fill="#8a8570">0</text><text x="${px(0.5)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="middle">0.5</text><text x="${px(1)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${px(0.5)}" y="${H - 2}" font-size="7.5" fill="#8a8570" text-anchor="middle">predicted</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(0.5) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0.5</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="4" y="${py(0.5)}" font-size="7.5" fill="#8a8570" text-anchor="middle" transform="rotate(-90 4 ${py(0.5)})">realized</text>`;
   return `<div class="calib"><div class="calib-title">odds calibration — out-of-fold, predicted vs realized</div><svg viewBox="0 0 ${W} ${H}">${diag}${pts}${labels}</svg><p class="note">Decile bins of predicted propensity (x) vs realized token share (y); dot size = peer count.</p></div>`;
 }
 
@@ -787,6 +807,7 @@ function openDetail(slug, keepSection = false) {
   const vc = R.evidence.value.coefficients;
   const oc = R.evidence.odds.coefficients;
   const growth = row.change_7d == null ? 'not reported' : row.change_7d.toFixed(2) + '%';
+  const growthDisplay = row.change_7d == null ? 'not reported' : `<span class="${row.change_7d >= 0 ? 'delta-up' : 'delta-down'}">${row.change_7d >= 0 ? '+' : ''}${row.change_7d.toFixed(2)}%</span>`;
   const age = row.formula.age_days == null ? 'unknown' : row.formula.age_days + 'd';
   const vAudit = row.formula.features ? auditSum(row, vc) : null;
   const oAudit = row.formula.features ? auditSum(row, oc) : null;
@@ -804,7 +825,7 @@ function openDetail(slug, keepSection = false) {
       ['if token launches', fmt.money(row.launch_value_usd)],
       ['token odds', fmt.pct(row.token_odds, 1)],
       ['TVL', fmt.money(row.tvl_usd)],
-      ['7d change', growth],
+      ['7d change', growthDisplay],
       ['age tracked', fmt.age(row.age_days)],
     ])}
     <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
@@ -820,7 +841,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['bootstrap rank p5–p95', `${row.rank_lo}–${row.rank_hi}`],
     ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range is the central 90% (p5–p95) across ${R.evidence.bootstrap.count} paired value/odds refits, not raw min/max; each replicate also recomputes the p85 support ceiling from its own resampled comps.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
-      ['verdict', e.verdict],
+      ['verdict', `<span class="verdict ${e.verdict}">${e.verdict}</span>`],
       ['net after costs', fmt.money2(e.net)],
       ['net / hour', fmt.money2(e.netPerHour)],
       ['expected capture', fmt.money2(e.expectedCapture)],
@@ -828,12 +849,12 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['effective farming TVL', fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))],
-    ])}${`<div class="net-equation"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div><p class="note plan-note">Scenario dials reprice the dollars, weeks and hours in these steps; the base print matches the evidence exactly.</p>${scenarioSteps(row, e).map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div><p class="note plan-note">Scenario dials reprice the dollars, weeks and hours in these steps; the base print matches the evidence exactly.</p>${scenarioSteps(row, e).map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the 8% base scenario after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
     <div class="detail-section" data-section="validation"><h4>model validation — audit</h4>${validationSummaryHtml()}${detailTournamentsHtml()}</div>`;
