@@ -37,6 +37,15 @@ const fmt = {
     if (a >= 1e3) return sign + '$' + nf1.format(a / 1e3) + 'K';
     return sign + '$' + nf0.format(a);
   },
+  money2(n) {
+    if (!Number.isFinite(n)) return '—';
+    const a = Math.abs(n);
+    const sign = n < 0 ? '−' : '';
+    if (a >= 1e9) return sign + '$' + nf2.format(a / 1e9) + 'B';
+    if (a >= 1e6) return sign + '$' + nf2.format(a / 1e6) + 'M';
+    if (a >= 1e3) return sign + '$' + nf1.format(a / 1e3) + 'K';
+    return sign + '$' + a.toFixed(2);
+  },
   pct: (x, d = 1) => (Number.isFinite(x) ? (x * 100).toFixed(d) + '%' : '—'),
   num: (x) => (Number.isFinite(x) ? nf0.format(x) : '—'),
   mult: (x) => (Number.isFinite(x) ? '×' + x.toFixed(2) : '—'),
@@ -695,7 +704,7 @@ function counterfactualHtml(row, vc, oc, oSum) {
     const older = Math.sqrt((row.formula.age_days + 365) / 365);
     add('one more year with no token', outcome(baseLtv, f.growth, older));
   }
-  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed.</p></div>`;
+  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed. The negative growth sign is a fitted cross-sectional association, not a causal claim: otherwise similar fast growers less often remain no-token opportunities in this snapshot.</p></div>`;
 }
 
 /** Tiny predicted-vs-realized calibration plot from out-of-fold odds bins. */
@@ -757,22 +766,22 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
       ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
       ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Launch bands come from out-of-fold residual quantiles conditional on a token launch; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
+    ])}<p class="note">Launch bands come from out-of-fold residual quantiles conditional on a token launch; they are deliberately shown before the p80 point-estimate ceiling so uncertainty does not collapse onto the cap, and the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
-      ['net after costs', fmt.money(e.net)],
-      ['net / hour', fmt.money(e.netPerHour)],
-      ['expected capture', fmt.money(e.expectedCapture)],
-      ['total costs', fmt.money(e.costs)],
+      ['net after costs', fmt.money2(e.net)],
+      ['net / hour', fmt.money2(e.netPerHour)],
+      ['expected capture', fmt.money2(e.expectedCapture)],
+      ['total costs', fmt.money2(e.costs)],
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['TVL farming', state.participation + '%'],
-    ])}${`<div class="net-equation"><b>${fmt.money(e.expectedCapture)} capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
-      ['gas & fees', fmt.money(e.fees)], ['round-trip slippage', fmt.money(e.slippage)],
-      ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
+      ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
+      ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money(e.expectedCapture)} expected capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net · ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the 8% base scenario after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
     <div class="detail-section" data-section="validation"><h4>model validation — audit</h4>${validationSummaryHtml()}${detailTournamentsHtml()}</div>`;

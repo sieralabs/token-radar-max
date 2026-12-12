@@ -54,7 +54,7 @@
       <article class="panel" id="valuePanel">
         <div class="panel-title"><h3>Value model — forward greedy tournament</h3><span id="valueSummary"></span></div>
         <div class="table-wrap"><table id="valueTerms" class="mini-table"></table></div>
-        <p class="note">Fitted on clean comparables: collision-safe token economies with a positive cap, lowest cap/TVL quintile dropped. Each step tries every remaining term against the selected set; a term stays only when both deterministic ten-fold and time-ordered walk-forward improve. The p80 ceiling is a no-extrapolation guard outside those validation scores; where it binds, ordering is intentionally mostly odds ordering. Ranges are empirical out-of-fold residual bands, not decorative ±20% bars.</p>
+        <p class="note">Fitted on clean comparables: collision-safe token economies with a positive cap, lowest cap/TVL quintile dropped. Each step tries every remaining term against the selected set; a term stays only when both deterministic ten-fold and time-ordered walk-forward improve. The p80 ceiling is a no-extrapolation guard outside those validation scores; where it binds, ordering is intentionally mostly odds ordering. Ranges are empirical out-of-fold residual bands before the point-estimate ceiling, not decorative ±20% bars; they may extend above the capped point estimate.</p>
       </article>
       <article class="panel" id="oddsPanel">
         <div class="panel-title"><h3>Token odds — terms in order</h3><span id="oddsSummary"></span></div>
