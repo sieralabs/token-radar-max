@@ -234,6 +234,7 @@ function renderFittedEquation() {
   let catCount = 0;
   let famCount = 0;
   for (const [name, beta] of Object.entries(coef)) {
+    if (name !== 'intercept' && Math.abs(beta) < 0.00005) continue;
     if (name.startsWith('category:')) { catCount++; continue; }
     if (name.startsWith('family:')) { famCount++; continue; }
     if (name === 'intercept') { terms.push(beta.toFixed(4)); continue; }
@@ -455,7 +456,8 @@ function rangeHtml(row) {
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const rangeMoney = (n) => (n >= 1e6 ? '$' + nf1.format(n / 1e6) + 'M' : fmt.money(n));
   const compactRange = (a, b) => a >= 1e6 && b >= 1e6 ? `$${nf1.format(a / 1e6)}–${nf1.format(b / 1e6)}M` : `${rangeMoney(a)}–${rangeMoney(b)}`;
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${rawLaunch > row.launch_value_usd * 1.01 ? ' <span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''} <span class="rangelabel">50% ${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  const cappedPoint = rawLaunch > row.launch_value_usd * 1.01;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${cappedPoint ? ' <span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''} <span class="rangelabel">${cappedPoint ? '' : '50% '}${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -650,6 +652,8 @@ function ladderHtml(vAudit, capCeiling, row) {
     ltv2: 'large-size curve',
     chainz: 'single-chain',
     growth: '7-day growth',
+    growthPos: 'positive 7d growth',
+    growthNeg: 'negative 7d growth',
     ageSqrt: 'time without token',
   })[name] || name;
   const termEvidence = (name, x) => {
@@ -657,6 +661,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     if (name === 'ltv') return `log10 TVL = ${row.formula.log_tvl.toFixed(2)}`;
     if (name === 'ltv2') return `max(0,ltv)²/4 = ${x.toFixed(4)}`;
     if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → focus ${x.toFixed(4)}, associational span control`;
+    if (name === 'growth' || name === 'growthPos' || name === 'growthNeg') return `input ${(x * 100).toFixed(2)}% weekly TVL growth component`;
     return `input ${x.toFixed(4)}`;
   };
   for (const [name, beta, x, c] of vAudit.parts) {
@@ -755,7 +760,14 @@ function counterfactualHtml(row, vc, oc, oSum) {
   const sig = (x) => 1 / (1 + Math.exp(-x));
   const outcome = (ltv, growth, ageSqrt) => {
     const ltv2 = Math.max(0, ltv) * Math.max(0, ltv) / 4;
-    const dv = (vc.ltv ?? 0) * (ltv - f.ltv) + (vc.ltv2 ?? 0) * (ltv2 - f.ltv2);
+    const growthPos = Math.max(0, growth);
+    const growthNeg = Math.min(0, growth);
+    const dv = (vc.ltv ?? 0) * (ltv - f.ltv)
+      + (vc.ltv2 ?? 0) * (ltv2 - f.ltv2)
+      + (vc.growth ?? 0) * (growth - f.growth)
+      + (vc.growthPos ?? 0) * (growthPos - f.growthPos)
+      + (vc.growthNeg ?? 0) * (growthNeg - f.growthNeg)
+      + (vc.ltvGrowth ?? 0) * ((ltv * growth - f.ltv * f.growth) / 2);
     const dOdds = (oc.ltv ?? 0) * (ltv - f.ltv) + (oc.growth ?? 0) * (growth - f.growth) + (oc.ageSqrt ?? 0) * (ageSqrt - f.ageSqrt);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
     const odds = Math.min(row.age_days === null ? 0.75 : 1, clamp01(sig(oSum + dOdds)));
