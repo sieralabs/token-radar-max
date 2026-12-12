@@ -453,11 +453,9 @@ function rangeHtml(row) {
   const m = Math.min(99, pos(row.implied_value_usd));
   const rawLaunch = 10 ** row.formula.value_prediction_log10;
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
-  const curveImplied = rawLaunch * row.token_odds;
-  const curveText = curveImplied >= 1e6 ? '$' + nf0.format(curveImplied / 1e6) + 'M' : fmt.money(curveImplied);
-  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? `cap·curve ${curveText} · ` : '';
   const rangeMoney = (n) => (n >= 1e6 ? '$' + nf1.format(n / 1e6) + 'M' : fmt.money(n));
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}50% ${rangeMoney(lo)}–${rangeMoney(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  const compactRange = (a, b) => a >= 1e6 && b >= 1e6 ? `$${nf1.format(a / 1e6)}–${nf1.format(b / 1e6)}M` : `${rangeMoney(a)}–${rangeMoney(b)}`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">50% ${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -474,7 +472,7 @@ function rowHtml(row) {
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
-    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net <span class="nowrap">${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span><span class="nowrap">BE drop ${fmt.pct(e.breakevenDropShare, 1)}</span></div></td>
+    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline"><span class="nowrap">net ${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span><span class="nowrap">BE drop ${fmt.pct(e.breakevenDropShare, 1)}</span></div></td>
   </tr>`;
 }
 
@@ -793,7 +791,7 @@ function calibHtml() {
   const py = (v) => H - 16 - v * (H - 24);
   const diag = `<line x1="${px(0)}" y1="${py(0)}" x2="${px(1)}" y2="${py(1)}" stroke="#c8bf9f" stroke-dasharray="3 2"/>`;
   const pts = bins.map((b) => `<circle cx="${px(b.meanPred).toFixed(1)}" cy="${py(b.realized).toFixed(1)}" r="${(1.5 + b.n / 30).toFixed(1)}" fill="#16847b" fill-opacity="0.8"><title>pred ${b.meanPred} → realized ${b.realized} (n=${b.n})</title></circle>`).join('');
-  const labels = `<text x="${px(0)}" y="${H - 12}" font-size="7.5" fill="#8a8570">0</text><text x="${px(0.5)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="middle">0.5</text><text x="${px(1)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${px(0.5)}" y="${H - 2}" font-size="7.5" fill="#8a8570" text-anchor="middle">predicted</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(0.5) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0.5</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="4" y="${py(0.5)}" font-size="7.5" fill="#8a8570" text-anchor="middle" transform="rotate(-90 4 ${py(0.5)})">realized</text>`;
+  const labels = `<text x="${px(0)}" y="${H - 12}" font-size="7.5" fill="#8a8570">0</text><text x="${px(0.5)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="middle">0.5</text><text x="${px(1)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${px(0.5)}" y="${H - 2}" font-size="7.5" fill="#8a8570" text-anchor="middle">predicted</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(0.5) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0.5</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${W - 3}" y="9" font-size="7.5" fill="#8a8570" text-anchor="end">realized</text>`;
   return `<div class="calib"><div class="calib-title">odds calibration — out-of-fold, predicted vs realized</div><svg viewBox="0 0 ${W} ${H}">${diag}${pts}${labels}</svg><p class="note">Decile bins of predicted propensity (x) vs realized token share (y); dot size = peer count.</p></div>`;
 }
 
