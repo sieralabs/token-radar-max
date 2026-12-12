@@ -12,7 +12,7 @@ The static dashboard is built to be audited visually, not merely asserted:
 - a log-log scatter plots the clean comparable court, the row's conditional fitted curve, and empirical out-of-fold residual bands;
 - token odds show out-of-fold predicted-vs-realized calibration, not only Brier/AUC;
 - nearest priced comparables quote leave-one-out predictions from models refit without that comp;
-- farm views show net after gas, round-trip slippage, exit transactions and carry, explicit setup/product/weekly minutes, an $80/hour skilled-time hurdle, a drop-share/position sensitivity matrix, and an eight-step executable plan;
+- farm views show net after gas, round-trip slippage, exit transactions and carry, explicit setup/product/weekly minutes, an $80/hour skilled-time hurdle, a drop-share/position sensitivity matrix, and an eight-step executable plan whose scenario numbers reprice with the dials;
 - the board filters and sorts, exports the current view as CSV/JSON, and recomputes farm economics live under position, drop-share, weeks and participation dials.
 
 ## Run it

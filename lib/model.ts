@@ -1045,6 +1045,7 @@ export function buildRadar(snapshot: Snapshot) {
     total: snapshot.protocols.length,
     ranked: rows.length,
     rankedWatchlist: rows.filter((r) => r.watchlist).length,
+    watchlistTotal: snapshot.watchlist.length,
     rankedOffList: rows.filter((r) => !r.watchlist && r.above_floor).length,
     rankedEarly: rows.filter((r) => !r.watchlist && !r.above_floor).length,
     liveToken: tokenRows.length,

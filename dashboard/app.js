@@ -154,8 +154,37 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
   return {
     ...base, position: pos, weeks, dropShare: drop / 100, participationRate: participation / 100, userShare,
     capture, expectedCapture: expected, fees, slippage, carry, costs, hours,
-    net, netPerHour, breakevenDropShare: breakeven, verdict,
+    net, netPerHour, breakevenDropShare: breakeven, verdict, entrySlippage: slippage / 2,
   };
+}
+
+/**
+ * The plan prose is written for the base scenario in board.json. When the
+ * reader moves the scenario dials, re-interpolate the numeric amounts rather
+ * than leaving stale dollars/weeks beside a recomputed verdict. Category-
+ * specific actions stay fixed; only the scenario arithmetic changes.
+ */
+function scenarioSteps(row, e) {
+  const b = row.economics;
+  if (e === b) return row.farm_steps;
+  const entrySlippage = e.entrySlippage ?? e.slippage / 2;
+  const firstReview = Math.max(1, Math.round(e.weeks / 3));
+  const secondReview = Math.max(firstReview + 1, Math.round((e.weeks * 2) / 3));
+  const replacements = [
+    [`the ${fmt.money(b.position)} reference position`, `the ${fmt.money(e.position)} reference position`],
+    [`$${b.fees.toFixed(2)}`, `$${e.fees.toFixed(2)}`],
+    [`$${b.entrySlippage.toFixed(2)}`, `$${entrySlippage.toFixed(2)}`],
+    [`${b.weeks}-week scenario`, `${e.weeks}-week scenario`],
+    [`For ${b.weeks} weeks`, `For ${e.weeks} weeks`],
+    [`after week 4 and week 8`, `after week ${firstReview} and week ${secondReview}`],
+    [`about ${fmt.money(b.costs)} and ${b.hours.toFixed(1)} hours`, `about ${fmt.money(e.costs)} and ${e.hours.toFixed(1)} hours`],
+  ];
+  return row.farm_steps.map((step) => {
+    // Placeholders keep one substituted value from accidentally matching the
+    // next replacement rule (for example equal gas and slippage amounts).
+    const keyed = replacements.reduce((text, [from], i) => text.split(from).join(`\u0000${i}\u0000`), step);
+    return replacements.reduce((text, [, to], i) => text.split(`\u0000${i}\u0000`).join(to), keyed);
+  });
 }
 
 const scenarioCounts = () => {
@@ -171,7 +200,7 @@ function renderCards() {
   const ev = R.evidence;
   const fc = R.farmCounts;
   const cards = [
-    ['Coverage', `${R.accounting.rankedWatchlist}/40`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
+    ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
@@ -273,7 +302,7 @@ function renderSelfChecks() {
     [`checksum ${checksum} recomputed`, true],
     [`ranks ordered; implied never rises`, inOrder && monotonic],
     [`implied rederives ${rederived}/${rows.length}`, rederived === rows.length],
-    ['watchlist 40/40', a.rankedWatchlist === 40],
+    [`watchlist ${a.rankedWatchlist}/${a.watchlistTotal ?? a.rankedWatchlist}`, a.rankedWatchlist === (a.watchlistTotal ?? a.rankedWatchlist)],
     ['zero live-token rows', allPre],
     [`collision-safe: ${R.evidence.value.economies} economies/${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
     [`clean comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
@@ -789,7 +818,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div><p class="note plan-note">Scenario dials reprice the dollars, weeks and hours in these steps; the base print matches the evidence exactly.</p>${scenarioSteps(row, e).map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the 8% base scenario after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
     <div class="detail-section" data-section="validation"><h4>model validation — audit</h4>${validationSummaryHtml()}${detailTournamentsHtml()}</div>`;
@@ -895,6 +924,9 @@ function initControls() {
 // ---------------------------------------------------------------------------
 // Boot
 
+const acct = R.accounting;
+if ($('#watchlistInline')) $('#watchlistInline').textContent = `${acct.rankedWatchlist}/${acct.watchlistTotal ?? acct.rankedWatchlist}`;
+if ($('#boardCountEyebrow')) $('#boardCountEyebrow').textContent = `${acct.ranked} pre-token rows · whole watchlist covered`;
 renderFittedEquation();
 renderCards();
 renderAccounting();
