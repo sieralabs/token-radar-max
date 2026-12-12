@@ -176,7 +176,7 @@ function renderCards() {
 
 /** Human-readable label for a fitted value term in the judge-note equation. */
 const TERM_LABELS = {
-  intercept: '', ltv: '(log10 TVL − 7)', ltv2: 'size²/4', growth: '7d growth',
+  intercept: '', ltv: '(log10 TVL − 7)', ltv2: 'max(0,size)²/4', growth: '7d growth',
   growthPos: 'growth⁺', growthNeg: 'growth⁻', growthMissing: 'growth n/a',
   ageLog: 'log-age code', ageSqrt: 'sqrt-age code', ageMissing: 'age n/a',
   chainz: 'chain-count code', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
@@ -552,7 +552,7 @@ function ladderHtml(vAudit, capCeiling, row) {
   let cur = 1;
   const termLabel = (name) => ({
     ltv: 'TVL size',
-    ltv2: 'size curve',
+    ltv2: 'large-size curve',
     chainz: 'chain count',
     growth: '7-day growth',
     ageSqrt: 'time without token',
@@ -560,7 +560,7 @@ function ladderHtml(vAudit, capCeiling, row) {
   const termEvidence = (name, x) => {
     if (!row?.formula) return `input ${x.toFixed(4)}`;
     if (name === 'ltv') return `log10 TVL = ${row.formula.log_tvl.toFixed(2)}`;
-    if (name === 'ltv2') return `ltv²/4 = ${x.toFixed(4)}`;
+    if (name === 'ltv2') return `max(0,ltv)²/4 = ${x.toFixed(4)}`;
     if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → ${x.toFixed(4)}, fitted span control`;
     return `input ${x.toFixed(4)}`;
   };
@@ -605,7 +605,7 @@ function scatterHtml(row, coefMap) {
     for (const [name, beta] of Object.entries(coefMap)) {
       if (name === 'intercept') s += beta;
       else if (name === 'ltv') s += beta * ltv;
-      else if (name === 'ltv2') s += beta * (ltv * ltv) / 4;
+      else if (name === 'ltv2') s += beta * (Math.max(0, ltv) * Math.max(0, ltv)) / 4;
       else if (name === 'ltvGrowth') s += beta * (ltv * f.growth) / 2;
       else if (name === 'growth' || name === 'growthPos' || name === 'growthNeg' || name === 'growthMissing') s += beta * f[name];
       else if (name.startsWith('category:')) s += (name.slice(9) === (row.formula.fitted_category || '__other__') ? beta : name.slice(9) === '__other__' && coefMap[`category:${row.formula.fitted_category}`] === undefined ? beta : 0);
@@ -656,7 +656,7 @@ function counterfactualHtml(row, vc, oc, oSum) {
   const clampGrowth = (x) => Math.max(-0.8, Math.min(1.2, x));
   const sig = (x) => 1 / (1 + Math.exp(-x));
   const outcome = (ltv, growth, ageSqrt) => {
-    const ltv2 = ltv * ltv / 4;
+    const ltv2 = Math.max(0, ltv) * Math.max(0, ltv) / 4;
     const dv = vc.ltv * (ltv - f.ltv) + vc.ltv2 * (ltv2 - f.ltv2);
     const dOdds = oc.ltv * (ltv - f.ltv) + oc.growth * (growth - f.growth) + oc.ageSqrt * (ageSqrt - f.ageSqrt);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));

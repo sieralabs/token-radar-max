@@ -188,7 +188,10 @@ const levelOf = (row: Row, key: 'category' | 'family', levels: string[]): string
 
 const CONTINUOUS_COLS: Col[] = [
   { name: 'ltv', label: 'log10 TVL', group: 'size', penalty: 0.02, value: (r) => r.ltv },
-  { name: 'ltv2', label: 'size curvature', group: 'sizeCurve', penalty: 0.05, value: (r) => (r.ltv * r.ltv) / 4 },
+  // One-sided curvature: below $10M TVL the value curve stays monotone in
+  // size; only larger protocols can bend upward. The second-order term is
+  // shrunk more strongly than first-order continuous terms.
+  { name: 'ltv2', label: 'large-size curvature', group: 'sizeCurve', penalty: 0.1, value: (r) => (Math.max(0, r.ltv) * Math.max(0, r.ltv)) / 4 },
   { name: 'growth', label: '7-day TVL growth', group: 'growth', penalty: 0.05, value: (r) => r.growth },
   { name: 'growthPos', label: 'positive growth', group: 'growthShape', penalty: 0.05, value: (r) => r.growthPos },
   { name: 'growthNeg', label: 'negative growth', group: 'growthShape', penalty: 0.05, value: (r) => r.growthNeg },
@@ -319,7 +322,7 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>): Od
 interface TermSpec { id: string; label: string; better: (trial: number, best: number) => boolean }
 
 const VALUE_TERMS: TermSpec[] = [
-  { id: 'sizeCurve', label: 'size curvature', better: (t, b) => t < b * 0.995 },
+  { id: 'sizeCurve', label: 'large-size curvature', better: (t, b) => t < b * 0.995 },
   { id: 'family', label: 'family effects, shrunk', better: (t, b) => t < b * 0.995 },
   { id: 'category', label: 'category effects, shrunk', better: (t, b) => t < b * 0.995 },
   { id: 'growth', label: '7-day TVL growth', better: (t, b) => t < b * 0.995 },
@@ -887,7 +890,7 @@ export function buildRadar(snapshot: Snapshot) {
         // exact linear sum rather than paraphrase it.
         features: {
           ltv: z.r.ltv,
-          ltv2: (z.r.ltv * z.r.ltv) / 4,
+          ltv2: (Math.max(0, z.r.ltv) * Math.max(0, z.r.ltv)) / 4,
           growth: z.r.growth,
           growthPos: z.r.growthPos,
           growthNeg: z.r.growthNeg,
