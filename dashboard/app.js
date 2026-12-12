@@ -270,7 +270,7 @@ function renderSelfChecks() {
     [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
     ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
     ['missing date is not positive evidence', !('ageMissing' in R.evidence.odds.coefficients)],
-    ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'must not help')],
+    ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'no economic mechanism')],
     ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
   $('#selfChecks').innerHTML = checks
@@ -313,7 +313,7 @@ function detailTournamentsHtml() {
   const row = (term, cells, decision, note = '') => `<tr><td class="term">${esc(term)}${note ? `<span class="tour-note">${esc(note)}</span>` : ''}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}<td class="${decisionClass(decision)}">${esc(decision)}</td></tr>`;
   const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward)], t.decision, t.note)).join('');
   const odds = R.evidence.odds.table.map((t) => row(t.term, [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)], t.decision, t.note)).join('');
-  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo must lose. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
+  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism, even when noisy folds reward it. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
 }
 
 function renderExclusions() {
@@ -359,13 +359,15 @@ function badgeHtml(row) {
 }
 
 function rangeHtml(row) {
-  const lo = Math.max(1, row.p25_usd);
-  const hi = Math.max(lo, row.p75_usd);
-  const max = rows[0].launch_value_usd * 1.15;
+  // The board column is implied value, so its central band is the launch-value
+  // residual band scaled by the same launch odds as the point estimate.
+  const lo = Math.max(1, row.implied_p25_usd);
+  const hi = Math.max(lo, row.implied_p75_usd);
+  const max = rows[0].implied_value_usd * 1.15;
   const l = Math.min(96, lo / max * 100);
   const w = Math.max(4, Math.min(98, hi / max * 100) - l);
-  const m = Math.min(99, row.launch_value_usd / max * 100);
-  return `<div class="rangebox"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${fmt.money(row.launch_value_usd)} · 50% ${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><b style="left:${m}%"></b></div></div>`;
+  const m = Math.min(99, row.implied_value_usd / max * 100);
+  return `<div class="rangebox"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${fmt.money(row.launch_value_usd)} · odds-scaled 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -738,10 +740,11 @@ inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age
 coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
     <div class="detail-section" data-section="model"><h4>value model on the comparable court</h4><div class="model-evidence"><div class="scatter-wrap">${scatterHtml(row, vc)}</div><div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
-      ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
-      ['wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
+      ['launch central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
+      ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
+      ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
       ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Bands come from out-of-fold residual quantiles; rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
+    ])}<p class="note">Launch bands come from out-of-fold residual quantiles conditional on a token launch; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money(e.net)],

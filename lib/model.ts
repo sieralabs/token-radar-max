@@ -396,7 +396,7 @@ function selectValueModel(rows: Row[], caps: number[]) {
   }
   const placebo = VALUE_TERMS.find((t) => t.id === 'placebo')!;
   const p = evalValueGroups(rows, caps, new Set([...current, 'placebo']));
-  table.push({ term: placebo.label, tenfold: p.tenfold, walkforward: p.walkforward, decision: 'rejected', note: 'must not help' });
+  table.push({ term: placebo.label, tenfold: p.tenfold, walkforward: p.walkforward, decision: 'rejected', note: 'no economic mechanism' });
   return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
 }
 
@@ -417,7 +417,7 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     const trial = evalOddsGroups(rows, outcome, trialSet);
     let keep = trial.tenfoldBrier < best.tenfoldBrier * 0.995 && trial.walkBrier < best.walkBrier * 0.995;
     let note: string | undefined;
-    if (term.id === 'placebo') { keep = false; note = 'must not help'; }
+    if (term.id === 'placebo') { keep = false; note = 'no economic mechanism'; }
     if (keep) { current = trialSet; best = trial; }
     table.push({
       term: term.label,
@@ -873,6 +873,10 @@ export function buildRadar(snapshot: Snapshot) {
       p25_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p25)),
       p75_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p75)),
       p90_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p95)),
+      implied_p10_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p05) * z.odds),
+      implied_p25_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p25) * z.odds),
+      implied_p75_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p75) * z.odds),
+      implied_p90_usd: Math.round(Math.min(capCeiling, lv * 10 ** rq.p95) * z.odds),
       rank_lo: rankLo[i],
       rank_hi: rankHi[i],
       watchlist: watch.has(z.r.p.slug),
