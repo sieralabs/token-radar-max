@@ -83,7 +83,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-proof .detail-section[data-section="model"]{margin-top:7px;padding-top:7px}
 .shot-proof .model-evidence{grid-template-columns:430px minmax(0,1fr)}
 .shot-proof .detail-section[data-section="uncertainty"],.shot-proof .detail-section[data-section="economics"],.shot-proof .detail-section[data-section="plan"],.shot-proof .detail-section[data-section="risks"],.shot-proof .detail-section[data-section="validation"]{display:none}
-.shot-proof .detail-section[data-section="comps"]{margin-top:4px;padding-top:4px}.shot-proof .calib svg{width:200px}
+.shot-proof .detail-section[data-section="comps"]{margin-top:4px;padding-top:4px}.shot-proof .calib svg{width:280px}
 .shot-proof .comp-table{font-size:8.6px;line-height:1.1}.shot-proof .comp-table th,.shot-proof .comp-table td{padding:2px 4px}.shot-proof .comp-table th{font-size:7.5px}
 .shot-proof .detail-section[data-section="comps"] .note{font-size:7.5px;line-height:1.15;margin:3px 0 0}
 
@@ -305,10 +305,19 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-farmproof .sens-matrix{width:100%;border-collapse:collapse;font-size:10px}.shot-farmproof .sens-matrix th,.shot-farmproof .sens-matrix td{padding:3px 6px}.shot-farmproof .sens-matrix td span{font-size:7px}
 .shot-farmproof .detail-section[data-section="economics"]>.note{font-size:9px;margin:3px 0 0}
 .shot-farmproof .farmstep{margin:4px 0;font-size:11.1px;line-height:1.25}
-/* cover-only compaction: badges share the metadata line and farm economics
-   wrap naturally instead of spending a full row on the verdict chip. */
+/* cover-only compaction: badges share the metadata line while verdict chips
+   keep one consistent vertical rhythm across rows. */
 .shot-cover .protocol span{display:inline}
 .shot-cover .badges{display:inline-flex;margin:0 0 0 3px;vertical-align:1px}
-.shot-cover .netline{display:inline;margin-left:3px}
+.shot-cover .netline{display:block;margin-left:0}
+
+@media (max-width:1100px){
+body:not([class*="shot-"]) .board-panel{padding:12px}
+body:not([class*="shot-"]) .board-table{min-width:940px}
+body:not([class*="shot-"]) .board-table th,body:not([class*="shot-"]) .board-table td{padding-left:6px;padding-right:6px}
+body:not([class*="shot-"]) .validation-grid,body:not([class*="shot-"]) .method-grid{grid-template-columns:1fr}
+body:not([class*="shot-"]) .validation-grid .panel,body:not([class*="shot-"]) .method-grid .panel{min-width:0}
+body:not([class*="shot-"]) .mini-table th:first-child,body:not([class*="shot-"]) .mini-table td:first-child{white-space:normal}
+}
 
 .ladder-table td:first-child{white-space:nowrap}

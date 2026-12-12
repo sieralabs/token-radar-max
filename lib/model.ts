@@ -285,7 +285,24 @@ const pick = <T>(arr: T[], idx: number[]): T[] => idx.map((i) => arr[i]!);
 // if the folds happen to like it.
 
 interface ValueMetrics { tenfold: number; walkforward: number; rolling: number }
-interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; strictSiblingBrier?: number; strictSiblingAuc?: number; temporalSiblingTrainTokens?: number; temporalSiblingRewrites?: number }
+interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; strictSiblingBrier?: number; strictSiblingAuc?: number; deploymentInputBrier?: number; deploymentInputAuc?: number; temporalSiblingTrainTokens?: number; temporalSiblingRewrites?: number }
+
+function rowsWithTrainAgeImputation(rows: Row[], trainIdx: number[]): Row[] {
+  // Validation-time imputation is fit inside the training slice. Final live
+  // inference still uses the full sealed snapshot; this transform is only a
+  // fold-hygiene guard for missing-age rows.
+  const trainMedianAge = median(trainIdx.map((i) => rows[i]!).filter((r) => !r.ageMissing).map((r) => r.age));
+  if (!Number.isFinite(trainMedianAge)) return rows;
+  return rows.map((r) => {
+    if (!r.ageMissing || r.age === trainMedianAge) return r;
+    return {
+      ...r,
+      age: trainMedianAge,
+      ageLog: Math.log10(Math.max(1, trainMedianAge + 30)) - 2.5,
+      ageSqrt: Math.sqrt(Math.max(0.02, trainMedianAge / 365)),
+    };
+  });
+}
 
 const fitValueOn = (rows: Row[], caps: number[], columns: Col[]) =>
   huberFit(designMatrix(rows, columns), caps.map((v) => Math.log10(Math.max(1, v))), penaltiesOf(columns), 4);
@@ -304,9 +321,10 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed 
   const pred = new Array<number>(n).fill(NaN);
   for (const held of folds(n, 10, seed)) {
     const train = complementIndices(n, held);
-    const columns = makeColumns(pick(rows, train), groups);
-    const fit = fitValueOn(pick(rows, train), pick(caps, train), columns);
-    const pp = held.map((i) => dot(rowVec(rows[i]!, columns), fit.beta));
+    const ageRows = rowsWithTrainAgeImputation(rows, train);
+    const columns = makeColumns(pick(ageRows, train), groups);
+    const fit = fitValueOn(pick(ageRows, train), pick(caps, train), columns);
+    const pp = held.map((i) => dot(rowVec(ageRows[i]!, columns), fit.beta));
     held.forEach((rowIndex, j) => { pred[rowIndex] = pp[j]!; });
   }
   const tenfold = missFactor(caps, pred, rows.map((_, i) => i));
@@ -414,12 +432,12 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
     const beta = fitOddsOn(trainRows, pick(outcome, train), columns, 14);
     for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
 
-    // Stress test: even inside random folds, recompute the sibling-token bit
-    // without held-out strict-peer outcomes while retaining the same excluded-row
-    // background evidence deployment can observe. The primary odds audit remains
-    // the sealed-snapshot transductive input used at deployment; this parallel
-    // score is a conservative leakage guard rather than a replacement estimand.
-    const strictRows = rowsWithTrainSiblingCounts(rows, train, siblingBackground);
+    // Primary random-fold audit: recompute the sibling-token bit without
+    // held-out strict-peer outcomes while retaining the same excluded-row
+    // background evidence deployment can observe, and fit missing-age
+    // imputation inside the training fold. The parallel deployment-input score
+    // is kept only as a transductive sensitivity check.
+    const strictRows = rowsWithTrainAgeImputation(rowsWithTrainSiblingCounts(rows, train, siblingBackground), train);
     const strictTrainRows = pick(strictRows, train);
     const strictColumns = makeColumns(strictTrainRows, groups);
     const strictBeta = fitOddsOn(strictTrainRows, pick(outcome, train), strictColumns, 14);
@@ -445,10 +463,12 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
     walkY = pick(outcome, testIdx);
   }
   return {
-    tenfoldBrier: brier(outcome, pred),
-    tenfoldAuc: auc(outcome, pred),
+    tenfoldBrier: brier(outcome, strictPred),
+    tenfoldAuc: auc(outcome, strictPred),
     strictSiblingBrier: brier(outcome, strictPred),
     strictSiblingAuc: auc(outcome, strictPred),
+    deploymentInputBrier: brier(outcome, pred),
+    deploymentInputAuc: auc(outcome, pred),
     walkBrier: walkY.length ? brier(walkY, walkP) : NaN,
     walkAuc: walkY.length ? auc(walkY, walkP) : NaN,
     temporalSiblingTrainTokens,
@@ -576,6 +596,8 @@ function selectOddsModel(rows: Row[], outcome: number[], siblingBackground: Snap
     walkAuc: core.walkAuc,
     strictSiblingBrier: core.strictSiblingBrier,
     strictSiblingAuc: core.strictSiblingAuc,
+    deploymentInputBrier: core.deploymentInputBrier,
+    deploymentInputAuc: core.deploymentInputAuc,
     temporalSiblingTrainTokens: core.temporalSiblingTrainTokens,
     temporalSiblingRewrites: core.temporalSiblingRewrites,
   };
@@ -620,6 +642,8 @@ function selectOddsModel(rows: Row[], outcome: number[], siblingBackground: Snap
           walkAuc: trial.walkAuc,
           strictSiblingBrier: trial.strictSiblingBrier,
           strictSiblingAuc: trial.strictSiblingAuc,
+          deploymentInputBrier: trial.deploymentInputBrier,
+          deploymentInputAuc: trial.deploymentInputAuc,
           temporalSiblingTrainTokens: trial.temporalSiblingTrainTokens,
           temporalSiblingRewrites: trial.temporalSiblingRewrites,
         };
@@ -1095,10 +1119,11 @@ export function buildRadar(snapshot: Snapshot) {
   const oofOdds = new Array<number>(peerRows.length).fill(0.5);
   for (const held of folds(peerRows.length, 10, 1142026, peerOutcome)) {
     const train = complementIndices(peerRows.length, held);
-    const trainRows = pick(peerRows, train);
+    const strictRows = rowsWithTrainAgeImputation(rowsWithTrainSiblingCounts(peerRows, train, siblingBackground), train);
+    const trainRows = pick(strictRows, train);
     const columns = makeColumns(trainRows, calibrationGroups);
     const beta = fitOddsOn(trainRows, pick(peerOutcome, train), columns, 14);
-    for (const i of held) oofOdds[i] = oddsPrediction(peerRows[i]!, dot(rowVec(peerRows[i]!, columns), beta));
+    for (const i of held) oofOdds[i] = oddsPrediction(strictRows[i]!, dot(rowVec(strictRows[i]!, columns), beta));
   }
   const calibBins = Array.from({ length: 10 }, (_, i) => ({ lo: i / 10, hi: (i + 1) / 10, meanPred: 0, realized: 0, n: 0 }));
   for (let i = 0; i < peerRows.length; i++) {
@@ -1112,7 +1137,7 @@ export function buildRadar(snapshot: Snapshot) {
     b.meanPred = round(b.meanPred, 4);
     b.realized = round(b.realized, 4);
   }
-  const calibration = { method: 'out-of-fold 10-fold predictions, decile bins of predicted propensity', bins: calibBins.filter((b) => b.n > 0) };
+  const calibration = { method: 'strict out-of-fold 10-fold predictions (held-out sibling outcomes excluded; missing-age imputation refit in-fold), decile bins of predicted propensity', bins: calibBins.filter((b) => b.n > 0) };
 
   const valueXFor = (r: Row) => rowVec(r, valueSel.columns);
   const oddsXFor = (r: Row) => rowVec(r, oddsSel.columns);

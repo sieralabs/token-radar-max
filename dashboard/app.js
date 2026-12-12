@@ -219,7 +219,7 @@ function renderCards() {
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} below-4% cap/TVL rows excluded`],
     ['Value validation', fmt.mult(ev.value.heldout.medianMissX), `held-out LOO median miss · 10-fold ${fmt.mult(ev.value.metrics.tenfold)} · fixed WF ${fmt.mult(ev.value.metrics.walkforward)} · rolling ${fmt.mult(ev.value.metrics.rolling)}`],
-    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
+    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `strict 10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · deployment input ${ev.odds.metrics.deploymentInputBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees, time and crowding`],
@@ -234,7 +234,7 @@ const TERM_LABELS = {
   intercept: '', ltv: '(log10 TVL − 7)', ltv2: 'max(0,size)²/4', growth: '7d growth',
   growthPos: 'growth⁺', growthNeg: 'growth⁻', growthMissing: 'growth n/a',
   ageLog: 'log-age code', ageSqrt: 'sqrt-age code', ageMissing: 'age n/a',
-  chainz: 'single-chain focus code', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
+  chainz: 'single-chain focus', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
   familyToken: 'sibling-token flag', yieldFamilyCategory: 'yield-venue flag', slugz: 'slug-len code',
 };
 
@@ -458,20 +458,13 @@ function renderSelfChecks() {
   }).length;
   const valueRefit = refitValueAudit();
   const checks = [
-    [`checksum ${checksum} recomputed`, true],
-    [`ranks ordered; implied never rises`, inOrder && monotonic],
-    [`implied rederives ${rederived}/${rows.length}`, rederived === rows.length],
+    [`checksum ${checksum} · ranks ordered · implied rederives ${rederived}/${rows.length}`, inOrder && monotonic && rederived === rows.length],
     [`browser curve refit ${valueRefit.matched}/${valueRefit.total} coefficients`, valueRefit.ok],
-    [`watchlist ${a.rankedWatchlist}/${a.watchlistTotal ?? a.rankedWatchlist}`, a.rankedWatchlist === (a.watchlistTotal ?? a.rankedWatchlist)],
-    ['zero live-token rows', allPre],
-    [`collision-safe: ${R.evidence.value.economies} economies/${a.liveToken} token rows`, R.evidence.value.economies <= a.liveToken],
-    [`clean comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps}`, R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps],
-    [`raw odds peers ${R.evidence.odds.rows}`, R.evidence.odds.rows === a.ranked + a.tokenComparable],
-    ['unreported-age odds capped at 75%', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001)],
-    ['missing date is not positive evidence', !('ageMissing' in R.evidence.odds.coefficients)],
+    [`watchlist ${a.rankedWatchlist}/${a.watchlistTotal ?? a.rankedWatchlist} · zero live-token rows`, a.rankedWatchlist === (a.watchlistTotal ?? a.rankedWatchlist) && allPre],
+    [`${R.evidence.value.economies} economies/${a.liveToken} token rows · comps ${R.evidence.value.cleanComps}/${R.evidence.value.rawPositiveComps} · peers ${R.evidence.odds.rows}`, R.evidence.value.economies <= a.liveToken && R.evidence.value.cleanComps + R.evidence.value.droppedLowRatioComps === R.evidence.value.rawPositiveComps && R.evidence.odds.rows === a.ranked + a.tokenComparable],
+    ['unreported-age odds capped 75% · no missing-date boost', rows.every((r) => r.age_days !== null || r.token_odds <= 0.750001) && !('ageMissing' in R.evidence.odds.coefficients)],
     [`WF sibling counts pre-cutoff (${R.evidence.odds.temporalSiblingAudit.rewrittenRows} rows)`, R.evidence.odds.temporalSiblingAudit.rewrittenRows > 0],
-    ['placebo printed + rejected', R.evidence.value.table.some((x) => x.note === 'no economic mechanism')],
-    ['bootstrap ranges on every row', rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
+    ['placebo rejected · bootstrap ranges every row', R.evidence.value.table.some((x) => x.note === 'no economic mechanism') && rows.every((r) => Number.isFinite(r.rank_lo) && Number.isFinite(r.rank_hi))],
   ];
   $('#selfChecks').innerHTML = checks
     .map(([text, ok]) => `<span class="check${ok ? '' : ' warn'}">${ok ? '✓' : '!'} ${esc(text)}</span>`)
@@ -502,7 +495,7 @@ function renderValidation() {
   $('#valueNotes').innerHTML = [
     ['court & cap', 'Collision-safe positive-cap economies; rows below the fixed 4% cap/TVL liquid-comp floor are excluded. Ranked value is odds-weighted liquid-launch upside, not a no-token expectation. The p85 ceiling is only a point-estimate no-extrapolation guard.'],
     ['selection audit', `A term survives only when ten-fold, fixed walk-forward, and rolling validation all improve; vocabularies are reselected in-fold. Rolling refits four origins: final ${fmt.mult(v.metrics.rolling)} versus ${fmt.mult(v.table.find((t) => t.term === 'large-size curvature')?.rolling ?? NaN)} with large-size curvature, so curvature is rejected as extrapolation risk.`],
-    ['range validation', `Bands are empirical residuals around the uncapped curve: white tick = curve center, navy tick = capped decision point. Nested held-out coverage is ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} rows (time-ordered ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)}, n=${iv.walkforwardRows}); raw construction coverage is not evidence.`],
+    ['range validation', `Bands are empirical residuals around the uncapped curve: white tick = curve center, navy tick = capped decision point. Nested held-out coverage is ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} rows (time-ordered ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)}, n=${iv.walkforwardRows}); raw construction coverage is not evidence. Metrics and bands condition on the final selected terms; implied bands scale value intervals by point-estimate odds rather than propagating odds uncertainty.`],
     ['untrimmed sensitivity', `All ${us.rows} positive-cap economies validate at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)} / ${fmt.mult(us.rolling)}, so the documented liquid-comp exclusion is not hidden.`],
     ['association caveat', 'Single-chain focus is a fitted cross-sectional association, not a causal claim.'],
   ].map(noteCard).join('');
@@ -515,7 +508,7 @@ function renderValidation() {
   const oddsCore = o.table.find((t) => t.decision === 'core, kept') || { tenfoldBrier: NaN, walkBrier: NaN };
   $('#oddsNotes').innerHTML = [
     ['estimand & missing age', 'Token odds are propensity that a comparable raw strict row has recorded a token, not a guarantee. Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor; live probabilities use the same 2%–98% clamp as validation.'],
-    ['sibling & chain hygiene', `Sibling-token evidence excludes the row itself. Walk-forward recomputes counts from each pre-cutoff prefix plus deployment-visible background; random folds retain the sealed-snapshot input, while the strict stress excludes held-out peers (Brier ${fmt.fixed(o.metrics.strictSiblingBrier, 3)} versus primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}). It cannot distinguish a new token from an existing sibling. Chain terms are shrunk deployment controls, not protocol identity.`],
+    ['sibling & chain hygiene', `Sibling-token evidence excludes the row itself. Primary random folds are stricter than deployment: they exclude held-out strict-peer outcomes and refit median-age imputation inside each training fold, while retaining deployment-visible background. Walk-forward also recomputes counts from each pre-cutoff prefix. The transductive deployment-input sensitivity is Brier ${fmt.fixed(o.metrics.deploymentInputBrier, 3)} versus strict primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}. It cannot distinguish a new token from an existing sibling. Chain terms are shrunk deployment controls, not protocol identity.`],
     ['core signal & rank uncertainty', `Dropping age/TVL/growth gives 10-fold/WF Brier ${o.coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${fmt.fixed(a.tenfoldBrier, 3)}/${fmt.fixed(a.walkBrier, 3)}`).join(' · ')} versus core ${fmt.fixed(oddsCore.tenfoldBrier, 3)}/${fmt.fixed(oddsCore.walkBrier, 3)}. Age carries most odds signal; TVL and growth are required controls. Ranks use central-90% paired bootstrap intervals.`],
     ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${signedFixed(o.chainAblation.meanImprovement, 4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
     ['fold-seed audit', `Across ${sn.seeds} reseeds the placebo's mean Brier edge is ${signedFixed(sn.placeboMeanAdvantage, 4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted.`],
@@ -540,7 +533,7 @@ function validationSummaryHtml() {
   const rowsHtml = [
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · ${fmt.mult(v.metrics.rolling)} rolling · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
-    ['strict sibling stress', `${fmt.fixed(o.metrics.strictSiblingBrier, 3)} Brier`, `held-out peers excluded · AUC ${fmt.fixed(o.metrics.strictSiblingAuc, 3)}`],
+    ['deployment-input sensitivity', `${fmt.fixed(o.metrics.deploymentInputBrier, 3)} Brier`, `sealed-snapshot input · AUC ${fmt.fixed(o.metrics.deploymentInputAuc, 3)}`],
     ['placebo audit', `${signedFixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
     ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
@@ -936,7 +929,8 @@ function counterfactualHtml(row, vc, oc, oSum) {
       + (vc.growthPos ?? 0) * (growthPos - f.growthPos)
       + (vc.growthNeg ?? 0) * (growthNeg - f.growthNeg)
       + (vc.ltvGrowth ?? 0) * ((ltv * growth - f.ltv * f.growth) / 2);
-    const dOdds = (oc.ltv ?? 0) * (ltv - f.ltv) + (oc.growth ?? 0) * (growth - f.growth) + (oc.ageSqrt ?? 0) * (ageSqrt - f.ageSqrt);
+    const dOdds = (oc.ltv ?? 0) * (ltv - f.ltv) + (oc.growth ?? 0) * (growth - f.growth) + (oc.ageSqrt ?? 0) * (ageSqrt - f.ageSqrt)
+      + (oc.ltvGrowth ?? 0) * ((ltv * growth - f.ltv * f.growth) / 2);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
     const odds = Math.min(row.age_days === null ? 0.75 : 1, clamp01(sig(oSum + dOdds)));
     return { launch, odds, total: launch * odds };
@@ -968,13 +962,13 @@ function counterfactualHtml(row, vc, oc, oSum) {
 function calibHtml() {
   const bins = R.evidence.odds.calibration.bins;
   if (!bins || !bins.length) return '';
-  const W = 180;
-  const H = 135;
+  const W = 240;
+  const H = 128;
   const px = (v) => 18 + v * (W - 26);
   const py = (v) => H - 16 - v * (H - 24);
   const diag = `<line x1="${px(0)}" y1="${py(0)}" x2="${px(1)}" y2="${py(1)}" stroke="#c8bf9f" stroke-dasharray="3 2"/>`;
   const pts = bins.map((b) => `<circle cx="${px(b.meanPred).toFixed(1)}" cy="${py(b.realized).toFixed(1)}" r="${(1.5 + b.n / 30).toFixed(1)}" fill="#16847b" fill-opacity="0.8"><title>pred ${b.meanPred} → realized ${b.realized} (n=${b.n})</title></circle>`).join('');
-  const labels = `<text x="${px(0)}" y="${H - 12}" font-size="7.5" fill="#8a8570">0</text><text x="${px(0.5)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="middle">0.5</text><text x="${px(1)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${px(0.5)}" y="${H - 2}" font-size="7.5" fill="#8a8570" text-anchor="middle">predicted</text><text x="14" y="${py(0) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0</text><text x="14" y="${py(0.5) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0.5</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${W - 3}" y="9" font-size="7.5" fill="#8a8570" text-anchor="end">realized</text>`;
+  const labels = `<text x="${px(0)}" y="${H - 12}" font-size="7.5" fill="#8a8570">0</text><text x="${px(0.5)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="middle">0.5</text><text x="${px(1)}" y="${H - 12}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${px(0.5)}" y="${H - 2}" font-size="7.5" fill="#8a8570" text-anchor="middle">predicted</text><text x="14" y="${py(0.5) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">0.5</text><text x="14" y="${py(1) + 2}" font-size="7.5" fill="#8a8570" text-anchor="end">1</text><text x="${W - 3}" y="9" font-size="7.5" fill="#8a8570" text-anchor="end">realized</text>`;
   return `<div class="calib"><div class="calib-title">odds calibration — out-of-fold, predicted vs realized</div><svg viewBox="0 0 ${W} ${H}">${diag}${pts}${labels}</svg><p class="note">Decile bins of predicted propensity (x) vs realized token share (y); dot size = peer count.</p></div>`;
 }
 
