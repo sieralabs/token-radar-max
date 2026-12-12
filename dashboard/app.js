@@ -474,9 +474,14 @@ function renderBoard() {
   const counts = scenarioCounts();
   const boardTvl = list.reduce((a, r) => a + r.tvl_usd, 0);
   const boardImplied = list.reduce((a, r) => a + r.implied_value_usd, 0);
+  const nextMarginals = state.view === 'FARM'
+    ? rows.map((r) => ({ r, e: recompute(r) })).filter((x) => x.e.verdict === 'MARGINAL')
+      .sort((a, b) => b.e.netPerHour - a.e.netPerHour).slice(0, 3)
+      .map((x) => `${x.r.name} ${fmt.money(x.e.netPerHour)}/h`).join(' · ')
+    : '';
   $('#boardMeta').innerHTML =
     `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *median age, no odds boost · key: white curve / navy cap / √ scale</span>` +
-    `<span>${counts.FARM} farm · ${counts.MARGINAL} marginal · ${counts.SKIP} skip</span>`;
+    `<span>${counts.FARM} farm · ${counts.MARGINAL} marginal · ${counts.SKIP} skip${nextMarginals ? ` · next marginals: ${esc(nextMarginals)}` : ''}</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
   $('#boardTable tbody').innerHTML =
