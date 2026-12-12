@@ -31,10 +31,11 @@ const fmt = {
   money(n) {
     if (!Number.isFinite(n)) return '—';
     const a = Math.abs(n);
-    if (a >= 1e9) return '$' + nf2.format(n / 1e9) + 'B';
-    if (a >= 1e6) return '$' + nf2.format(n / 1e6) + 'M';
-    if (a >= 1e3) return '$' + nf1.format(n / 1e3) + 'K';
-    return '$' + nf0.format(n);
+    const sign = n < 0 ? '−' : '';
+    if (a >= 1e9) return sign + '$' + nf2.format(a / 1e9) + 'B';
+    if (a >= 1e6) return sign + '$' + nf2.format(a / 1e6) + 'M';
+    if (a >= 1e3) return sign + '$' + nf1.format(a / 1e3) + 'K';
+    return sign + '$' + nf0.format(a);
   },
   pct: (x, d = 1) => (Number.isFinite(x) ? (x * 100).toFixed(d) + '%' : '—'),
   num: (x) => (Number.isFinite(x) ? nf0.format(x) : '—'),
@@ -374,7 +375,7 @@ function rowHtml(row) {
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
-    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net ${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}$${fmt.fixed(e.netPerHour, 1)}/h<br>BE drop ${fmt.pct(e.breakevenDropShare, 1)}</div></td>
+    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net ${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h<br>BE drop ${fmt.pct(e.breakevenDropShare, 1)}</div></td>
   </tr>`;
 }
 
@@ -483,7 +484,7 @@ function sensitivity(row) {
   const head = `<tr><th>net \\ drop</th>${drops.map((d) => `<th>${d}%</th>`).join('')}</tr>`;
   const body = positions.map((p) => `<tr><th>${fmt.money(p)}</th>${drops.map((d) => {
     const e = recompute(row, p, d, state.weeks, state.participation);
-    return `<td class="verdict-cell ${e.verdict}" title="net ${fmt.money(e.net)} · ${e.verdict} · ${fmt.fixed(e.netPerHour, 1)}$/h">${fmt.money(e.net)}<br><span>${e.verdict}</span></td>`;
+    return `<td class="verdict-cell ${e.verdict}" title="net ${fmt.money(e.net)} · ${e.verdict} · ${fmt.money(e.netPerHour)}/h">${fmt.money(e.net)}<br><span>${e.verdict}</span></td>`;
   }).join('')}</tr>`).join('');
   return `<table class="sens-matrix">${head}${body}</table><p class="note">Net after fees + slippage + carry at ${state.weeks} weeks and ${state.participation}% participation.</p>`;
 }
@@ -724,13 +725,13 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money(e.net)],
-      ['net / hour', '$' + fmt.fixed(e.netPerHour, 1)],
+      ['net / hour', fmt.money(e.netPerHour)],
       ['expected capture', fmt.money(e.expectedCapture)],
       ['total costs', fmt.money(e.costs)],
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['TVL farming', state.participation + '%'],
-    ])}${`<div class="net-equation"><b>${fmt.money(e.expectedCapture)} capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = $${fmt.fixed(e.netPerHour, 1)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test $${fmt.fixed(e.netPerHour, 1)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation"><b>${fmt.money(e.expectedCapture)} capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
       ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],

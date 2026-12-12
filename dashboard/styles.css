@@ -123,14 +123,14 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover .detail{display:none}
 /* cover with an open detail: the drawer becomes a right-hand column beside
    the board — the real detail DOM, just laid out for the capture. */
-.shot-cover.has-detail .detail{display:block;position:fixed;top:56%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
+.shot-cover.has-detail .detail{display:block;position:fixed;top:54%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
 .shot-cover.has-detail .board-panel{width:69%}
 .shot-cover.has-detail .board-wrap{overflow:hidden}
 .shot-cover.has-detail .detail h2{font-size:19px;margin-bottom:1px}
 .shot-cover.has-detail .detail-sub{font-size:9.5px;margin-bottom:6px}
 .shot-cover.has-detail .detail .eyebrow{font-size:8.5px}
 .shot-cover.has-detail .detail-section{margin-top:8px;padding-top:7px}
-.shot-cover.has-detail .detail-section h4{font-size:10.5px;margin-bottom:4px}
+.shot-cover.has-detail .detail-section h4{font-size:9.5px;margin-bottom:3px;letter-spacing:.06em}
 .shot-cover.has-detail .detail .detail-grid{grid-template-columns:repeat(3,1fr);gap:5px;margin:6px 0}
 .shot-cover.has-detail .detail .detail-grid div{padding:5px}
 .shot-cover.has-detail .detail .detail-grid b{font-size:11px}
