@@ -33,6 +33,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 
 /* Dedicated evidence captures: these layouts reflow the same live dashboard
    state for static review. They do not inject capture-only figures. */
+.shot-detail .validation-summary{display:none}
 .shot-detail .shell{display:none}
 .shot-detail .detail{position:static;width:min(960px,calc(100% - 32px));margin:14px auto;transform:none;border-radius:18px;padding:20px 22px;overflow:visible;box-shadow:0 14px 42px rgba(20,25,18,.22)}
 .shot-detail .detail .close{display:none}
@@ -138,7 +139,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .cover-econ b{color:#1c5c46}
 /* cover with an open detail: the drawer becomes a right-hand column beside
    the board — the real detail DOM, just laid out for the capture. */
-.shot-cover.has-detail .detail{display:block;position:fixed;top:36%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:8px 10px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
+.shot-cover.has-detail .detail{display:block;position:fixed;top:35%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:8px 10px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
 .shot-cover.has-detail .board-panel{width:69%}
 .shot-cover.has-detail .board-wrap{overflow:hidden}
 .shot-cover.has-detail .detail h2{font-size:16px;margin-bottom:0;white-space:nowrap}
@@ -150,7 +151,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .detail .detail-grid div{padding:4px}
 .shot-cover.has-detail .detail .detail-grid b{font-size:11px}
 .shot-cover.has-detail .detail .detail-grid span{font-size:7.5px}
-.shot-cover.has-detail .detail-section:not([data-section="formula"]):not([data-section="economics"]){display:none}
+.shot-cover.has-detail .detail-section:not([data-section="formula"]):not([data-section="economics"]):not([data-section="validation"]){display:none}
 .shot-cover.has-detail .ladder-table th,.shot-cover.has-detail .ladder-table td{padding:1.5px 4px;font-size:9.2px}
 .shot-cover.has-detail .sens-matrix th,.shot-cover.has-detail .sens-matrix td{padding:2px 4px;font-size:8.5px}
 .shot-cover.has-detail .coding{display:none}
@@ -161,6 +162,14 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .detail-section[data-section="economics"] .net-equation{padding:5px 6px;margin:5px 0}
 .shot-cover.has-detail .detail-section[data-section="economics"] .net-equation b{font-size:9px}
 .shot-cover.has-detail .detail-section[data-section="economics"] .net-equation span{font-size:7.5px}
+.shot-cover.has-detail .detail-section[data-section="formula"]>.detail-grid{display:none}
+.shot-cover.has-detail .detail-section[data-section="validation"] .detail-tournaments,.shot-cover.has-detail .detail-section[data-section="validation"] .note{display:none}
+.shot-cover.has-detail .validation-summary th,.shot-cover.has-detail .validation-summary td{padding:2px 3px;font-size:8px;line-height:1.15}
+.shot-cover.has-detail .validation-summary th{font-size:7px}
+.validation-summary{width:100%;border-collapse:collapse;margin:4px 0 8px}
+.validation-summary th,.validation-summary td{padding:5px 6px;border-bottom:1px solid #e4ddca;text-align:left;white-space:nowrap}
+.validation-summary th{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.validation-summary td{font-size:11px}.validation-summary .num{text-align:right;font-variant-numeric:tabular-nums}
 
 /* cover-scale-final: compose at a 1280px layout but capture a native 1024px
    page. Scaling real text is crisper than server-side bitmap resampling. */

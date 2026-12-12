@@ -309,6 +309,17 @@ function termTable(headings, cells, table) {
   return head + '<tbody>' + body + '</tbody>';
 }
 
+function validationSummaryHtml() {
+  const v = R.evidence.value;
+  const o = R.evidence.odds;
+  const rowsHtml = [
+    ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · LOO ${fmt.mult(v.heldout.medianMissX)}`],
+    ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
+    ['placebo audit', `+${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
+  ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
+  return `<table class="validation-summary"><thead><tr><th>validation snapshot</th><th class="num">primary</th><th class="num">held-out / audit</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+}
+
 /** Compact but complete tournament tables inside a row's evidence drawer. */
 function detailTournamentsHtml() {
   const table = (title, headings, rowsHtml) => `<div class="tour-panel"><div class="tour-title">${esc(title)}</div><table class="tour-table"><thead><tr><th>${esc(headings[0])}</th>${headings.slice(1).map((h) => `<th class="num">${esc(h)}</th>`).join('')}<th>decision</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
@@ -764,7 +775,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
     ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money(e.expectedCapture)} expected capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net · ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the 8% base scenario after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
-    <div class="detail-section" data-section="validation"><h4>model selection audit — every term tried</h4>${detailTournamentsHtml()}</div>`;
+    <div class="detail-section" data-section="validation"><h4>model validation — audit</h4>${validationSummaryHtml()}${detailTournamentsHtml()}</div>`;
 
   const drawer = $('#detail');
   if (state.only) {
