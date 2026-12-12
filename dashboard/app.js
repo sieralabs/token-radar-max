@@ -323,7 +323,7 @@ function renderSelfChecks() {
 function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
-  $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}</span>`;
+  $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)} / ${fmt.mult(v.metrics.rolling)}</span>`;
   $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
   $('#valueTerms').innerHTML = termTable(
     ['term / tournament row', '10-fold miss', 'walk-fwd miss', 'rolling miss'],
@@ -340,7 +340,7 @@ function renderValidation() {
   const noteCard = ([title, body]) => `<div class="note-card"><b>${esc(title)}</b><span>${body}</span></div>`;
   $('#valueNotes').innerHTML = [
     ['court', 'Collision-safe token economies with a positive cap; rows below the documented fixed 4% cap/TVL liquid-comp floor are excluded from the comparable court.'],
-    ['selection', 'Every remaining term is tried against the selected set; it stays only when deterministic ten-fold and time-ordered walk-forward both improve. Dummy vocabularies are reselected inside each training split.'],
+    ['selection', 'Every remaining term is tried against the selected set; it stays only when deterministic ten-fold, fixed-origin walk-forward, and rolling-origin validation all improve. Dummy vocabularies are reselected inside each training split.'],
     ['range construction', 'Empirical residual bands around the uncapped fitted curve, not decorative ±20% bars. White tick = uncapped curve center; navy tick = capped decision point; exact endpoints are printed.'],
     ['p85 guard', 'The clean-comps p85 ceiling is a no-extrapolation guard outside validation scores. Where it binds, ordering is intentionally mostly odds ordering; it applies only to the point estimate.'],
     ['interval validation', `Curves and inner out-of-fold residual quantiles are refit inside each training split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence.`],
