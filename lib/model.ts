@@ -638,6 +638,8 @@ interface FarmEconomics {
   carry: number; costs: number; net: number; hours: number; netPerHour: number;
   breakevenDropShare: number; verdict: 'FARM' | 'MARGINAL' | 'SKIP';
   chain: string; chainGas: number; timeMinutes: number;
+  setupMinutes: number; weeklyMinutes: number; initialProductMinutes: number;
+  setupActions: number; weeklyActions: number; exitActions: number; entrySlippage: number;
 }
 
 function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomics {
@@ -653,8 +655,10 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const userShare = position / Math.max(1, row.p.tvl_usd * participationRate * (1 + crowd));
   const capture = launchValue * dropShare * userShare;
   const expectedCapture = odds * capture;
-  const fees = (profile.setupActions + profile.weeklyActions * weeks) * chain.gas;
-  const slippage = position * profile.spread;
+  const exitActions = 2.5;
+  const fees = (profile.setupActions + profile.weeklyActions * weeks + exitActions) * chain.gas;
+  const entrySlippage = position * profile.spread;
+  const slippage = entrySlippage * 2;
   const carry = position * 0.04 * (weeks / 52);
   const costs = fees + slippage + carry;
   // The plan prints about 20-25 minutes of first product use/review in steps
@@ -675,6 +679,9 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
     costs: round(costs, 2), net: round(net, 2), hours: round(hours, 2),
     netPerHour: round(netPerHour, 2), breakevenDropShare: round(breakevenDropShare, 5),
     verdict, chain: chain.chain, chainGas: chain.gas, timeMinutes: minutes,
+    setupMinutes: profile.setupMinutes, weeklyMinutes: profile.weeklyMinutes, initialProductMinutes: 25,
+    setupActions: profile.setupActions, weeklyActions: profile.weeklyActions, exitActions,
+    entrySlippage: round(entrySlippage, 2),
   };
 }
 
@@ -686,7 +693,7 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `Verify ${row.p.name}'s official app and contract links from its DefiLlama page and the protocol's own official channels before funding anything; never sign unsolicited links or approve unknown spender contracts. Cost: $0, inside the setup budget below.`,
     `Create or choose a fresh wallet on ${econ.chain}, record the seed phrase offline, and use it only for this farm so exposure stays isolated. Time: inside the ${profile.setupMinutes}-minute setup budget; cost $0.`,
     `Fund the wallet with the ${pos} reference position plus a small gas buffer of about ${gas} per transaction. Expected gas budget over the whole plan: about $${econ.fees.toFixed(2)}.`,
-    `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use a meaningful position rather than dust, follow the sizing above, and keep a small liquid buffer for exit fees. Estimated spread or slippage: $${econ.slippage.toFixed(2)}; time: about 10 minutes.`,
+    `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use a meaningful position rather than dust, follow the sizing above, and keep a small liquid buffer for exit fees. Estimated entry spread or slippage: $${econ.entrySlippage.toFixed(2)}; time: about 10 minutes.`,
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,

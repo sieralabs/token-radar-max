@@ -130,14 +130,11 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
   const userShare = Math.min(1, pos / effectiveTvl);
   const capture = row.launch_value_usd * (drop / 100) * userShare;
   const expected = capture * row.token_odds;
-  const actions = base.fees / Math.max(0.01, base.chainGas);
-  const setupActions = Math.min(3, actions * 0.25);
-  const weeklyActions = Math.max(0, actions - setupActions) / base.weeks;
-  const fees = (setupActions + weeklyActions * weeks) * base.chainGas;
+  const fees = (base.setupActions + base.weeklyActions * weeks + base.exitActions) * base.chainGas;
   const slippage = base.slippage * scalePos;
   const carry = pos * 0.04 * weeks / 52;
   const costs = fees + slippage + carry;
-  const hours = (base.timeMinutes / base.weeks * weeks + Math.min(35, base.timeMinutes * 0.15)) / 60;
+  const hours = (base.setupMinutes + base.initialProductMinutes + base.weeklyMinutes * weeks) / 60;
   const net = expected - costs;
   const netPerHour = net / Math.max(0.1, hours);
   const denom = row.token_odds * row.launch_value_usd * userShare;
@@ -747,7 +744,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['TVL farming', state.participation + '%'],
     ])}${`<div class="net-equation"><b>${fmt.money(e.expectedCapture)} capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
-      ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
+      ['gas & fees', fmt.money(e.fees)], ['round-trip slippage', fmt.money(e.slippage)],
       ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
     ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money(e.expectedCapture)} expected capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net · ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
