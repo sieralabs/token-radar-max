@@ -151,7 +151,10 @@ function toRow(p: SnapshotProtocol, asOf: string, medianAge: number, siblingToke
     growthNeg: Math.min(0, g),
     ageLog: Math.log10(Math.max(1, age + 30)) - 2.5,
     ageSqrt: Math.sqrt(Math.max(0.02, age / 365)),
-    chainz: Math.log1p(p.chains.length) / Math.log1p(5) - 1,
+    // Positive when deployment is concentrated on fewer chains; orienting the
+    // control this way keeps its fitted coefficient readable as focus, while
+    // the linear prediction is unchanged from the inverse sign convention.
+    chainz: 1 - Math.log1p(p.chains.length) / Math.log1p(5),
     slugz: (p.slug.length - 12) / 10,
     ownChain: p.chains.some((c) => c.length > 2 && lower.includes(c.toLowerCase())) ? 1 : 0,
     familyToken: siblingTokenSlugs?.has(p.slug) ? 1 : 0,
@@ -199,7 +202,7 @@ const CONTINUOUS_COLS: Col[] = [
   { name: 'ageLog', label: 'log age', group: 'age', penalty: 0.05, value: (r) => r.ageLog },
   { name: 'ageSqrt', label: 'square-root age clock', group: 'clock', penalty: 0.05, value: (r) => r.ageSqrt },
   { name: 'ageMissing', label: 'age unreported', group: 'missingData', penalty: 0.05, value: (r) => r.ageMissing },
-  { name: 'chainz', label: 'chain count', group: 'chains', penalty: 0.05, value: (r) => r.chainz },
+  { name: 'chainz', label: 'single-chain focus', group: 'chains', penalty: 0.05, value: (r) => r.chainz },
   { name: 'ownChain', label: 'named for its own chain', group: 'ownChain', penalty: 0.05, value: (r) => r.ownChain },
   { name: 'ltvGrowth', label: 'size × growth', group: 'interaction', penalty: 0.05, value: (r) => (r.ltv * r.growth) / 2 },
   { name: 'familyToken', label: 'slug-root sibling has a token', group: 'familyToken', penalty: 0.05, value: (r) => r.familyToken },
@@ -358,7 +361,7 @@ const VALUE_TERMS: TermSpec[] = [
   { id: 'growth', label: '7-day TVL growth', better: (t, b) => t < b * 0.995 },
   { id: 'growthShape', label: 'up/down growth asymmetry', better: (t, b) => t < b * 0.995 },
   { id: 'age', label: 'log age', better: (t, b) => t < b * 0.995 },
-  { id: 'chains', label: 'chain count', better: (t, b) => t < b * 0.995 },
+  { id: 'chains', label: 'single-chain focus', better: (t, b) => t < b * 0.995 },
   { id: 'interaction', label: 'size × growth', better: (t, b) => t < b * 0.995 },
   { id: 'placebo', label: 'placebo: slug length', better: (t, b) => t < b * 0.995 },
 ];
@@ -372,7 +375,7 @@ const ODDS_TERMS: { id: string; label: string }[] = [
   { id: 'category', label: 'category effects, shrunk' },
   { id: 'yieldFamilyCategory', label: 'yield-family category' },
   { id: 'chainEffects', label: 'chain ecosystem effects, shrunk' },
-  { id: 'chains', label: 'chain count' },
+  { id: 'chains', label: 'single-chain focus' },
   { id: 'ownChain', label: 'named for its own chain' },
   { id: 'interaction', label: 'size × growth' },
   { id: 'placebo', label: 'placebo: slug length' },
@@ -433,12 +436,24 @@ function selectValueModel(rows: Row[], caps: number[]) {
 
 function selectOddsModel(rows: Row[], outcome: number[]) {
   const table: { term: string; tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; decision: string; note?: string }[] = [];
-  const baseRate = mean(outcome);
-  const basePred = rows.map(() => baseRate);
+  const baseOof = new Array<number>(rows.length).fill(0.5);
+  for (const held of folds(rows.length, 10, 1142026, outcome)) {
+    const train = complementIndices(rows.length, held);
+    const trainRate = mean(pick(outcome, train));
+    for (const i of held) baseOof[i] = trainRate;
+  }
+  let walkBaseBrier = NaN;
+  const datedBase = datedIndices(rows);
+  if (datedBase.length >= 30) {
+    const cut = Math.floor(datedBase.length * 0.7);
+    const trainRate = mean(pick(outcome, datedBase.slice(0, cut)));
+    const testIdx = datedBase.slice(cut);
+    walkBaseBrier = brier(pick(outcome, testIdx), testIdx.map(() => trainRate));
+  }
   table.push({
     term: 'base rate of comparable peers',
-    tenfoldBrier: brier(outcome, basePred), tenfoldAuc: 0.5,
-    walkBrier: brier(outcome, basePred), walkAuc: 0.5,
+    tenfoldBrier: brier(outcome, baseOof), tenfoldAuc: 0.5,
+    walkBrier: walkBaseBrier, walkAuc: 0.5,
     decision: 'baseline',
   });
 
@@ -796,7 +811,7 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `Fund the wallet with the ${pos} reference position plus a small gas buffer of about ${gas} per transaction. Expected gas budget over the whole plan: about $${econ.fees.toFixed(2)}.`,
     `Use ${row.p.name}'s main ${row.p.category ?? 'protocol'} product: ${profile.steps[0]}. Use a meaningful position rather than dust, follow the sizing above, and keep a small liquid buffer for exit fees. Estimated entry spread or slippage: $${econ.entrySlippage.toFixed(2)}; time: about 10 minutes.`,
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
-    `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
+    `For ${econ.weeks} weeks, repeat ${profile.weeklyActions === 1 ? 'one genuine interaction' : `${profile.weeklyActions} genuine interactions`} on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
     `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions inside the final weekly review, budgeting the matching $${econ.entrySlippage.toFixed(2)} exit spread or slippage already inside the round-trip cost. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
@@ -912,6 +927,30 @@ export function buildRadar(snapshot: Snapshot) {
   const valueXFor = (r: Row) => rowVec(r, valueSel.columns);
   const oddsXFor = (r: Row) => rowVec(r, oddsSel.columns);
 
+  // Inner out-of-fold residual quantiles for a training slice. The dummy
+  // vocabularies are reselected inside each inner training split too, so the
+  // band constructor being validated matches the nested-selection claim
+  // instead of relying on in-sample residuals or the final vocabulary.
+  const innerOofQuantiles = (trainRows: Row[], trainCaps: number[], groups: Set<string>) => {
+    const pred = new Array<number>(trainRows.length).fill(NaN);
+    for (const innerHeld of folds(trainRows.length, 10, 20261114)) {
+      if (!innerHeld.length) continue;
+      const innerTrain = complementIndices(trainRows.length, innerHeld);
+      const innerRows = pick(trainRows, innerTrain);
+      const innerCaps = pick(trainCaps, innerTrain);
+      const innerColumns = makeColumns(innerRows, groups);
+      const innerFit = fitValueOn(innerRows, innerCaps, innerColumns);
+      for (const i of innerHeld) pred[i] = dot(rowVec(trainRows[i]!, innerColumns), innerFit.beta);
+    }
+    const res = trainRows
+      .map((_, i) => Math.log10(trainCaps[i]!) - pred[i]!)
+      .filter(Number.isFinite);
+    return {
+      p05: quantile(res, 0.05), p25: quantile(res, 0.25),
+      p75: quantile(res, 0.75), p95: quantile(res, 0.95),
+    };
+  };
+
   // Out-of-fold residuals give each row an empirical value interval instead
   // of an invented parametric band.
   // Leave-one-out honesty for the comparable court: every clean comp is also
@@ -919,8 +958,10 @@ export function buildRadar(snapshot: Snapshot) {
   // table quotes held-out values, never in-sample fits.
   const looPred = valueCompRows.map((_, i) => {
     const idx = valueCompRows.map((_, j) => j).filter((j) => j !== i);
-    const fit = fitValueOn(pick(valueCompRows, idx), pick(valueCaps, idx), valueSel.columns);
-    return dot(valueXFor(valueCompRows[i]!), fit.beta);
+    const rowsWithout = pick(valueCompRows, idx);
+    const columns = makeColumns(rowsWithout, new Set(valueSel.groups));
+    const fit = fitValueOn(rowsWithout, pick(valueCaps, idx), columns);
+    return dot(rowVec(valueCompRows[i]!, columns), fit.beta);
   });
   const looAbsLog = valueCompRows.map((_, i) => Math.abs(Math.log10(valueCaps[i]!) - looPred[i]!));
 
@@ -928,8 +969,10 @@ export function buildRadar(snapshot: Snapshot) {
   const oof = new Array<number>(valueCompRows.length).fill(NaN);
   for (const held of folds(valueCompRows.length, 10, 20261114)) {
     const train = complementIndices(valueCompRows.length, held);
-    const fit = fitValueOn(pick(valueCompRows, train), pick(valueCaps, train), valueSel.columns);
-    for (const i of held) oof[i] = dot(valueXFor(valueCompRows[i]!), fit.beta);
+    const trainRows = pick(valueCompRows, train);
+    const columns = makeColumns(trainRows, new Set(valueSel.groups));
+    const fit = fitValueOn(trainRows, pick(valueCaps, train), columns);
+    for (const i of held) oof[i] = dot(rowVec(valueCompRows[i]!, columns), fit.beta);
   }
   const residuals = valueCompRows.map((_, i) => Math.log10(valueCaps[i]!) - oof[i]!).filter(Number.isFinite);
   const rq = { p05: quantile(residuals, 0.05), p25: quantile(residuals, 0.25), p75: quantile(residuals, 0.75), p95: quantile(residuals, 0.95) };
@@ -950,11 +993,7 @@ export function buildRadar(snapshot: Snapshot) {
     const trainCaps = pick(valueCaps, train);
     const columns = makeColumns(trainRows, new Set(valueSel.groups));
     const fit = fitValueOn(trainRows, trainCaps, columns);
-    const trainResiduals = trainRows.map((r, j) => Math.log10(trainCaps[j]!) - dot(rowVec(r, columns), fit.beta));
-    const q = {
-      p05: quantile(trainResiduals, 0.05), p25: quantile(trainResiduals, 0.25),
-      p75: quantile(trainResiduals, 0.75), p95: quantile(trainResiduals, 0.95),
-    };
+    const q = innerOofQuantiles(trainRows, trainCaps, new Set(valueSel.groups));
     for (const i of held) {
       const pred = dot(rowVec(valueCompRows[i]!, columns), fit.beta);
       const residual = Math.log10(valueCaps[i]!) - pred;
@@ -979,11 +1018,7 @@ export function buildRadar(snapshot: Snapshot) {
     const trainCaps = pick(valueCaps, trainIdx);
     const columns = makeColumns(trainRows, new Set(valueSel.groups));
     const fit = fitValueOn(trainRows, trainCaps, columns);
-    const trainResiduals = trainRows.map((r, j) => Math.log10(trainCaps[j]!) - dot(rowVec(r, columns), fit.beta));
-    const q = {
-      p05: quantile(trainResiduals, 0.05), p25: quantile(trainResiduals, 0.25),
-      p75: quantile(trainResiduals, 0.75), p95: quantile(trainResiduals, 0.95),
-    };
+    const q = innerOofQuantiles(trainRows, trainCaps, new Set(valueSel.groups));
     for (const i of testIdx) {
       const residual = Math.log10(valueCaps[i]!) - dot(rowVec(valueCompRows[i]!, columns), fit.beta);
       walkCentralHits += residual >= q.p25 && residual <= q.p75 ? 1 : 0;
@@ -992,7 +1027,7 @@ export function buildRadar(snapshot: Snapshot) {
     }
   }
   const intervalValidation = {
-    method: 'curve and empirical residual quantiles refit inside each training split; held-out rows are then tested against that training-only band',
+    method: 'curve refit inside each training split; interval quantiles come from inner out-of-fold residuals inside that training split; held-out rows are then tested against that training-only band',
     nestedCentralCoverage: round(nestedCentralHits / Math.max(1, nestedN), 4),
     nestedWideCoverage: round(nestedWideHits / Math.max(1, nestedN), 4),
     nestedRows: nestedN,
@@ -1021,12 +1056,14 @@ export function buildRadar(snapshot: Snapshot) {
   for (let b = 0; b < bootCount; b++) {
     const vi = valueCompRows.map(() => Math.floor(rnd() * valueCompRows.length));
     const oi = peerRows.map(() => Math.floor(rnd() * peerRows.length));
-    const vf = fitValueOn(pick(valueCompRows, vi), pick(valueCaps, vi), valueSel.columns);
+    const bootCaps = pick(valueCaps, vi);
+    const bootCeiling = quantile(bootCaps, 0.85);
+    const vf = fitValueOn(pick(valueCompRows, vi), bootCaps, valueSel.columns);
     const ob = fitOddsOn(pick(peerRows, oi), pick(peerOutcome, oi), oddsSel.columns, 20);
     const scored = prelim
       .map((z, i) => ({
         i,
-        score: Math.min(capCeiling, 10 ** dot(bootXV[i]!, vf.beta)) * clamp(oddsPrediction(z.r, dot(bootXO[i]!, ob)), 0.02, 0.98),
+        score: Math.min(bootCeiling, 10 ** dot(bootXV[i]!, vf.beta)) * clamp(oddsPrediction(z.r, dot(bootXO[i]!, ob)), 0.02, 0.98),
       }))
       .sort((a, b2) => b2.score - a.score || prelim[a.i]!.r.p.slug.localeCompare(prelim[b2.i]!.r.p.slug));
     scored.forEach((z, rankIndex) => {
@@ -1066,14 +1103,14 @@ export function buildRadar(snapshot: Snapshot) {
       implied_value_usd: Math.max(1, Math.round(z.implied)),
       launch_value_usd: Math.round(lv),
       token_odds: round(z.odds, 4),
-      p10_usd: Math.round(bandLv * 10 ** rq.p05),
+      p05_usd: Math.round(bandLv * 10 ** rq.p05),
       p25_usd: Math.round(bandLv * 10 ** rq.p25),
       p75_usd: Math.round(bandLv * 10 ** rq.p75),
-      p90_usd: Math.round(bandLv * 10 ** rq.p95),
-      implied_p10_usd: Math.round(bandLv * 10 ** rq.p05 * z.odds),
+      p95_usd: Math.round(bandLv * 10 ** rq.p95),
+      implied_p05_usd: Math.round(bandLv * 10 ** rq.p05 * z.odds),
       implied_p25_usd: Math.round(bandLv * 10 ** rq.p25 * z.odds),
       implied_p75_usd: Math.round(bandLv * 10 ** rq.p75 * z.odds),
-      implied_p90_usd: Math.round(bandLv * 10 ** rq.p95 * z.odds),
+      implied_p95_usd: Math.round(bandLv * 10 ** rq.p95 * z.odds),
       rank_lo: rankLo[i],
       rank_hi: rankHi[i],
       watchlist: watch.has(z.r.p.slug),

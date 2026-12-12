@@ -99,7 +99,7 @@ Forward-greedy tournament: starting from the size-only core, each step tries eve
 |---|---:|---:|---|
 ${valueLines}
 
-Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.value.metrics.walkforward)}** walk-forward on ${ev.value.rows} clean comparables (collision-safe positive-cap economies minus the lowest cap/TVL quintile). The final empirical band construction prints **${p(ev.value.centralCoverage)}** central / **${p(ev.value.wideCoverage)}** wide coverage on the residuals used to choose its quantiles, but that is only a construction check. The evidence metric is nested interval validation — curve and residual quantiles refit inside each training split, then tested on held-out rows: **${p(ev.value.intervalValidation.nestedCentralCoverage)}** central / **${p(ev.value.intervalValidation.nestedWideCoverage)}** wide across ${ev.value.intervalValidation.nestedRows} rows, with the smaller time-ordered test at **${p(ev.value.intervalValidation.walkforwardCentralCoverage)}** / **${p(ev.value.intervalValidation.walkforwardWideCoverage)}** across ${ev.value.intervalValidation.walkforwardRows} newer comps.
+Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.value.metrics.walkforward)}** walk-forward on ${ev.value.rows} clean comparables (collision-safe positive-cap economies minus the lowest cap/TVL quintile). The final empirical band construction prints **${p(ev.value.centralCoverage)}** central / **${p(ev.value.wideCoverage)}** wide coverage on the residuals used to choose its quantiles, but that is only a construction check. The evidence metric is nested interval validation — curves refit inside each training split with interval quantiles estimated from inner out-of-fold residuals, then tested on held-out rows: **${p(ev.value.intervalValidation.nestedCentralCoverage)}** central / **${p(ev.value.intervalValidation.nestedWideCoverage)}** wide across ${ev.value.intervalValidation.nestedRows} rows, with the smaller time-ordered test at **${p(ev.value.intervalValidation.walkforwardCentralCoverage)}** / **${p(ev.value.intervalValidation.walkforwardWideCoverage)}** across ${ev.value.intervalValidation.walkforwardRows} newer comps.
 
 ## Token-odds tournament
 
@@ -123,7 +123,7 @@ ${oddsCoefficients}
 
 ## Paired bootstrap
 
-Every row carries a central-90% rank interval (p5–p95) from **${ev.bootstrap.count} paired bootstrap refits**. In each replicate the positive-cap value rows and the token-odds peers are independently resampled with replacement, both models are refit, and all ${board.length} rows are reranked. A narrow range means model uncertainty is narrow under this snapshot; it does not mean the future is certain. The interval is percentile-based rather than raw min/max, because a single extreme resample would otherwise dominate only 200 replicates.
+Every row carries a central-90% rank interval (p5–p95) from **${ev.bootstrap.count} paired bootstrap refits**. In each replicate the positive-cap value rows and the token-odds peers are independently resampled with replacement, both models are refit, the p85 support ceiling is recomputed from the resampled value rows, and all ${board.length} rows are reranked. A narrow range means model uncertainty is narrow under this snapshot; it does not mean the future is certain. The interval is percentile-based rather than raw min/max, because a single extreme resample would otherwise dominate only 200 replicates.
 
 ## Top of the board
 

@@ -198,7 +198,8 @@ const scenarioCounts = () => {
 
 function renderCards() {
   const ev = R.evidence;
-  const fc = R.farmCounts;
+  const sc = scenarioCounts();
+  const fc = { farm: sc.FARM, marginal: sc.MARGINAL, skip: sc.SKIP };
   const iv = ev.value.intervalValidation;
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
@@ -206,7 +207,7 @@ function renderCards() {
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
-    ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range'],
+    ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
   ];
   $('#cards').innerHTML = cards
@@ -219,7 +220,7 @@ const TERM_LABELS = {
   intercept: '', ltv: '(log10 TVL − 7)', ltv2: 'max(0,size)²/4', growth: '7d growth',
   growthPos: 'growth⁺', growthNeg: 'growth⁻', growthMissing: 'growth n/a',
   ageLog: 'log-age code', ageSqrt: 'sqrt-age code', ageMissing: 'age n/a',
-  chainz: 'chain-count code', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
+  chainz: 'single-chain focus code', ownChain: 'own-chain flag', ltvGrowth: 'size×growth/2',
   familyToken: 'sibling-token flag', yieldFamilyCategory: 'yield-venue flag', slugz: 'slug-len code',
 };
 
@@ -335,7 +336,7 @@ function renderValidation() {
   );
   const iv = v.intervalValidation;
   const us = v.untrimmedSensitivity;
-  $('#valuePanel .note').innerHTML += ` <b>Interval validation:</b> curve and empirical residual quantiles are refit inside each training split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence. <b>Untrimmed sensitivity:</b> the same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented low-ratio exclusion is not hidden.`;
+  $('#valuePanel .note').innerHTML += ` <b>Interval validation:</b> curves are refit inside each training split and interval quantiles come from inner out-of-fold residuals inside that split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence. <b>Untrimmed sensitivity:</b> the same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented low-ratio exclusion is not hidden.`;
   const chainEffects = Object.entries(o.coefficients)
     .filter(([name]) => name.startsWith('chain:'))
     .sort((a, b) => a[0].localeCompare(b[0]))
@@ -435,7 +436,7 @@ function rangeHtml(row) {
   const rawLaunch = 10 ** row.formula.value_prediction_log10;
   const curvePoint = Math.min(99, pos(rawLaunch * row.token_odds));
   const capTag = rawLaunch > row.launch_value_usd * 1.01 ? 'cap ' : '';
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · uncapped curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag ? 'cap guard · ' : ''}uncapped 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -608,7 +609,7 @@ function auditSum(row, coefMap) {
 
 /**
  * One term rendered as the exact arithmetic: signed contribution first, then
- * the signed operands — "+ 0.1397 = (−0.2278)×(−0.6131) [chainz]" — so the
+ * the signed operands — "+ 0.1397 = 0.2278×0.6131 [chainz]" — so the
  * printed equation visibly sums to the stated total and no sign is hidden.
  * The intercept stays a plain signed constant.
  */
@@ -628,7 +629,7 @@ function ladderHtml(vAudit, capCeiling, row) {
   const termLabel = (name) => ({
     ltv: 'TVL size',
     ltv2: 'large-size curve',
-    chainz: 'chain count',
+    chainz: 'single-chain focus',
     growth: '7-day growth',
     ageSqrt: 'time without token',
   })[name] || name;
@@ -636,7 +637,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     if (!row?.formula) return `input ${x.toFixed(4)}`;
     if (name === 'ltv') return `log10 TVL = ${row.formula.log_tvl.toFixed(2)}`;
     if (name === 'ltv2') return `max(0,ltv)²/4 = ${x.toFixed(4)}`;
-    if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → ${x.toFixed(4)}, fitted span control`;
+    if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → focus ${x.toFixed(4)}, associational span control`;
     return `input ${x.toFixed(4)}`;
   };
   for (const [name, beta, x, c] of vAudit.parts) {
@@ -649,7 +650,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     cur = before * 10 ** c;
     rowsHtml.push(`<tr><td>${esc(termLabel(name))}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>${esc(termEvidence(name, x))}</td></tr>`);
   }
-  rowsHtml.push(`<tr class="ladder-cap"><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p85 ${fmt.money(capCeiling)}</td></tr>`);
+  rowsHtml.push(`<tr${cur > capCeiling ? ' class="ladder-cap"' : ''}><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p85 ${fmt.money(capCeiling)}</td></tr>`);
   return `<table class="ladder-table"><thead><tr><th>step</th><th class="num">factor</th><th class="num">running</th><th>evidence</th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table>`;
 }
 
@@ -733,8 +734,8 @@ function counterfactualHtml(row, vc, oc, oSum) {
   const sig = (x) => 1 / (1 + Math.exp(-x));
   const outcome = (ltv, growth, ageSqrt) => {
     const ltv2 = Math.max(0, ltv) * Math.max(0, ltv) / 4;
-    const dv = vc.ltv * (ltv - f.ltv) + vc.ltv2 * (ltv2 - f.ltv2);
-    const dOdds = oc.ltv * (ltv - f.ltv) + oc.growth * (growth - f.growth) + oc.ageSqrt * (ageSqrt - f.ageSqrt);
+    const dv = (vc.ltv ?? 0) * (ltv - f.ltv) + (vc.ltv2 ?? 0) * (ltv2 - f.ltv2);
+    const dOdds = (oc.ltv ?? 0) * (ltv - f.ltv) + (oc.growth ?? 0) * (growth - f.growth) + (oc.ageSqrt ?? 0) * (ageSqrt - f.ageSqrt);
     const launch = Math.min(cap, 10 ** (row.formula.value_prediction_log10 + dv));
     const odds = Math.min(row.age_days === null ? 0.75 : 1, clamp01(sig(oSum + dOdds)));
     return launch * odds;
@@ -803,22 +804,18 @@ function openDetail(slug, keepSection = false) {
       ['7d change', growth],
       ['age tracked', fmt.age(row.age_days)],
     ])}
-    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="detail-grid">${detailGrid([
-      ['if token launches', fmt.money(row.launch_value_usd)],
-      ['× launch odds', fmt.pct(row.token_odds, 1)],
-      ['= implied value', fmt.money(row.implied_value_usd)],
-    ])}</div><div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
+    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
-propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
+propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)}${Math.abs(1 / (1 + Math.exp(-oSum)) - row.token_odds) > 0.0005 ? ` (clamped to ${fmt.pct(row.token_odds, 1)})` : ''}
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
-coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · chain:&lt;top ecosystem&gt;=1 when present · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
+coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=1−log1p(chains)/log1p(5) · chain:&lt;top ecosystem&gt;=1 when present · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
     <div class="detail-section" data-section="model"><h4>value model on the comparable court</h4><div class="model-evidence"><div class="scatter-wrap">${scatterHtml(row, vc)}</div><div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['launch central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
-      ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
+      ['launch wide 90%', `${fmt.money(row.p05_usd)}–${fmt.money(row.p95_usd)}`],
       ['bootstrap rank p5–p95', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range is the central 90% (p5–p95) across ${R.evidence.bootstrap.count} paired value/odds refits, not raw min/max.</p></div>
+    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range is the central 90% (p5–p95) across ${R.evidence.bootstrap.count} paired value/odds refits, not raw min/max; each replicate also recomputes the p85 support ceiling from its own resampled comps.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money2(e.net)],
@@ -892,6 +889,8 @@ function initControls() {
   // Re-render the board, persist the URL, and refresh an open drawer so the
   // economics shown there follow the scenario being edited.
   const changed = ({ refreshDetail = false } = {}) => {
+    renderCards();
+    renderAccounting();
     renderBoard();
     syncQuery();
     if (refreshDetail && state.detail) openDetail(state.detail);
@@ -928,7 +927,7 @@ function initControls() {
   $$('#boardTable th[data-sort]').forEach((th) => on(th, 'click', () => {
     const s = th.dataset.sort;
     if (state.sort === s) state.dir *= -1;
-    else { state.sort = s; state.dir = s === 'name' ? 1 : -1; }
+    else { state.sort = s; state.dir = s === 'name' || s === 'rank' ? 1 : -1; }
     changed();
   }));
 
