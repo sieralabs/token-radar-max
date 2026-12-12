@@ -205,7 +205,7 @@ function renderCards() {
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
-    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
+    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
@@ -453,7 +453,7 @@ function rowHtml(row) {
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
-    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net ${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h<br>BE drop ${fmt.pct(e.breakevenDropShare, 1)}</div></td>
+    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net <span class="nowrap">${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span>BE drop ${fmt.pct(e.breakevenDropShare, 1)}</div></td>
   </tr>`;
 }
 
