@@ -750,7 +750,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
       ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net"><b>${fmt.money(e.expectedCapture)} expected capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net · ${fmt.money(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money(e.netPerHour)}/h vs $80/h.</span></div>${row.farm_steps.map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above 10% after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>`;
 
