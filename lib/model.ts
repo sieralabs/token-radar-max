@@ -847,8 +847,11 @@ function farmEconomics(row: Row, launchValue: number, odds: number): FarmEconomi
   const netPerHour = net / Math.max(0.1, hours);
   const denom = odds * launchValue * userShare;
   const breakevenDropShare = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakevenDropShare <= 0.05 && netPerHour >= 80 ? 'FARM'
+  const rawVerdict = breakevenDropShare <= 0.05 && netPerHour >= 80 ? 'FARM'
     : breakevenDropShare <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
+  // Missing listing dates are imputed for a central estimate, but they are
+  // not strong enough evidence for a top action verdict.
+  const verdict = row.ageMissing && rawVerdict === 'FARM' ? 'MARGINAL' : rawVerdict;
   return {
     position, weeks, dropShare, participationRate, userShare,
     capture: round(capture, 2), expectedCapture: round(expectedCapture, 2),

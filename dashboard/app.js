@@ -26,7 +26,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ESCAPES[c]);
 
 const nf0 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
-const nf2 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf1f = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 const fmt = {
   money(n) {
@@ -35,7 +36,7 @@ const fmt = {
     const sign = n < 0 ? '−' : '';
     if (a >= 1e9) return sign + '$' + nf2.format(a / 1e9) + 'B';
     if (a >= 1e6) return sign + '$' + nf2.format(a / 1e6) + 'M';
-    if (a >= 1e3) return sign + '$' + nf1.format(a / 1e3) + 'K';
+    if (a >= 1e3) return sign + '$' + nf1f.format(a / 1e3) + 'K';
     return sign + '$' + nf0.format(a);
   },
   money2(n) {
@@ -44,7 +45,7 @@ const fmt = {
     const sign = n < 0 ? '−' : '';
     if (a >= 1e9) return sign + '$' + nf2.format(a / 1e9) + 'B';
     if (a >= 1e6) return sign + '$' + nf2.format(a / 1e6) + 'M';
-    if (a >= 1e3) return sign + '$' + nf1.format(a / 1e3) + 'K';
+    if (a >= 1e3) return sign + '$' + nf1f.format(a / 1e3) + 'K';
     return sign + '$' + a.toFixed(2);
   },
   pct: (x, d = 1) => (Number.isFinite(x) ? (x * 100).toFixed(d) + '%' : '—'),
@@ -149,8 +150,9 @@ function recompute(row, pos = state.position, drop = state.drop, weeks = state.w
   const netPerHour = net / Math.max(0.1, hours);
   const denom = row.token_odds * row.launch_value_usd * userShare;
   const breakeven = denom > 0 ? costs / denom : Infinity;
-  const verdict = breakeven <= 0.05 && netPerHour >= 80 ? 'FARM'
+  const rawVerdict = breakeven <= 0.05 && netPerHour >= 80 ? 'FARM'
     : breakeven <= 0.08 && netPerHour >= 0 ? 'MARGINAL' : 'SKIP';
+  const verdict = row.age_days === null && rawVerdict === 'FARM' ? 'MARGINAL' : rawVerdict;
   return {
     ...base, position: pos, weeks, dropShare: drop / 100, participationRate: participation / 100, userShare,
     capture, expectedCapture: expected, fees, slippage, carry, costs, hours,
@@ -205,7 +207,7 @@ function renderCards() {
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} below-4% cap/TVL rows excluded`],
-    ['Value validation', fmt.mult(ev.value.metrics.rolling), `rolling-origin median miss · fixed WF ${fmt.mult(ev.value.metrics.walkforward)} · LOO ${fmt.mult(ev.value.heldout.medianMissX)}`],
+    ['Value validation', fmt.mult(ev.value.heldout.medianMissX), `held-out LOO median miss · 10-fold ${fmt.mult(ev.value.metrics.tenfold)} · fixed WF ${fmt.mult(ev.value.metrics.walkforward)} · rolling ${fmt.mult(ev.value.metrics.rolling)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
@@ -487,13 +489,16 @@ function renderBoard() {
     th.textContent = th.dataset.label + (active ? (state.dir === 1 ? ' ▲' : ' ▼') : ' ↕');
     th.classList.toggle('sorted', active);
   });
+  const list = filteredRows();
+  const counts = scenarioCounts();
+  const tabCounts = { ALL: rows.length, FARM: counts.FARM, MARGINAL: counts.MARGINAL, SKIP: counts.SKIP, WATCHLIST: rows.filter((r) => r.watchlist).length };
   $$('.view-tabs button').forEach((b) => {
     const active = b.dataset.view === state.view;
+    if (!b.dataset.label) b.dataset.label = b.textContent.trim();
+    b.textContent = `${b.dataset.label} ${tabCounts[b.dataset.view] ?? ''}`;
     b.classList.toggle('active', active);
     b.setAttribute('aria-selected', String(active));
   });
-  const list = filteredRows();
-  const counts = scenarioCounts();
   const boardTvl = list.reduce((a, r) => a + r.tvl_usd, 0);
   const boardImplied = list.reduce((a, r) => a + r.implied_value_usd, 0);
   const nextMarginals = state.view === 'FARM'
@@ -838,7 +843,7 @@ function openDetail(slug, keepSection = false) {
       ['7d change', growthDisplay],
       ['age tracked', fmt.age(row.age_days)],
     ])}
-    <div class="detail-section" data-section="formula"><h4>valuation ladder — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
+    <div class="detail-section" data-section="formula"><h4>valuation audit — how the number is built</h4>${vAudit ? ladderHtml(vAudit, row.formula.cap_ceiling_usd, row) : ''}<div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)}${Math.abs(1 / (1 + Math.exp(-oSum)) - row.token_odds) > 0.0005 ? ` (clamped to ${fmt.pct(row.token_odds, 1)})` : ''}
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
@@ -859,7 +864,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['effective farming TVL', fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))],
-    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share, ≥$80/hour after costs, and a reported listing date; missing-age rows cap at MARGINAL.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],

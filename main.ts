@@ -133,7 +133,7 @@ ${topRows}
 
 ## Farm economics
 
-The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share, a 75% TVL participation assumption and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and carry, then prices the hours through the wage hurdle. A row is FARM only if the break-even drop share is at most 5% and the scenario earns at least $80/hour; MARGINAL is at most 8% break-even with nonnegative net. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
+The base scenario uses a $7,500 position, 12 weeks, an 8% token-supply drop share, a 75% TVL participation assumption and a 4% annual opportunity cost. It charges chain-specific gas, category-specific spread/slippage and carry, then prices the hours through the wage hurdle. A row is FARM only if the break-even drop share is at most 5%, the scenario earns at least $80/hour, and the listing date is reported; MARGINAL is at most 8% break-even with nonnegative net, and missing-age rows cap there. Most large-TVL rows are SKIP because a small account's capture is diluted: that is the correct answer, not a missing feature.
 
 ## Judge note
 
