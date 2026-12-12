@@ -441,22 +441,85 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     walkBrier: brier(outcome, basePred), walkAuc: 0.5,
     decision: 'baseline',
   });
-  let current = new Set<string>();
-  let best = evalOddsGroups(rows, outcome, current);
-  for (const term of ODDS_TERMS) {
-    const trialSet = new Set([...current, term.id]);
-    const trial = evalOddsGroups(rows, outcome, trialSet);
-    let keep = trial.tenfoldBrier < best.tenfoldBrier * 0.995 && trial.walkBrier < best.walkBrier * 0.995;
-    let note: string | undefined;
-    if (term.id === 'placebo') { keep = false; note = 'no economic mechanism'; }
-    if (keep) { current = trialSet; best = trial; }
+
+  // Time tracked, size, and growth are fixed mechanistic controls. Every
+  // optional term then competes forward-greedily against
+  // the selected set, just like the value tournament, so admission does not
+  // depend on the order in ODDS_TERMS.
+  const coreIds = ['clock', 'size', 'growth'];
+  const current = new Set<string>(coreIds);
+  const core = evalOddsGroups(rows, outcome, current);
+  let best: OddsMetrics = {
+    tenfoldBrier: core.tenfoldBrier,
+    tenfoldAuc: core.tenfoldAuc,
+    walkBrier: core.walkBrier,
+    walkAuc: core.walkAuc,
+  };
+  table.push({
+    term: 'time tracked + log TVL + 7d growth',
+    tenfoldBrier: core.tenfoldBrier, tenfoldAuc: core.tenfoldAuc,
+    walkBrier: core.walkBrier, walkAuc: core.walkAuc,
+    decision: 'core, kept', note: 'mechanistic core',
+  });
+
+  const remaining = ODDS_TERMS.filter((t) => !coreIds.includes(t.id) && t.id !== 'placebo');
+  const finalTrial = new Map<string, OddsMetrics>();
+  const qualifies = (t: OddsMetrics) => t.tenfoldBrier < best.tenfoldBrier * 0.995 && t.walkBrier < best.walkBrier * 0.995;
+  const gain = (t: OddsMetrics) =>
+    (best.tenfoldBrier - t.tenfoldBrier) / best.tenfoldBrier + (best.walkBrier - t.walkBrier) / best.walkBrier;
+  for (let step = 1; remaining.length > 0; step++) {
+    let winner = -1;
+    let winnerMetrics: OddsMetrics | null = null;
+    let winnerGain = -Infinity;
+    for (let i = 0; i < remaining.length; i++) {
+      const trial = evalOddsGroups(rows, outcome, new Set([...current, remaining[i]!.id]));
+      finalTrial.set(remaining[i]!.id, {
+        tenfoldBrier: trial.tenfoldBrier,
+        tenfoldAuc: trial.tenfoldAuc,
+        walkBrier: trial.walkBrier,
+        walkAuc: trial.walkAuc,
+      });
+      if (!qualifies(trial)) continue;
+      const g = gain(trial);
+      if (g > winnerGain + 1e-12) {
+        winner = i;
+        winnerMetrics = {
+          tenfoldBrier: trial.tenfoldBrier,
+          tenfoldAuc: trial.tenfoldAuc,
+          walkBrier: trial.walkBrier,
+          walkAuc: trial.walkAuc,
+        };
+        winnerGain = g;
+      }
+    }
+    if (winner < 0) break;
+    const term = remaining.splice(winner, 1)[0]!;
+    current.add(term.id);
+    best = winnerMetrics!;
     table.push({
       term: term.label,
-      tenfoldBrier: trial.tenfoldBrier, tenfoldAuc: trial.tenfoldAuc,
-      walkBrier: trial.walkBrier, walkAuc: trial.walkAuc,
-      decision: keep ? 'kept' : 'rejected', note,
+      tenfoldBrier: best.tenfoldBrier, tenfoldAuc: best.tenfoldAuc,
+      walkBrier: best.walkBrier, walkAuc: best.walkAuc,
+      decision: 'kept', note: `forward greedy, step ${step}`,
     });
   }
+  for (const term of remaining) {
+    const t = finalTrial.get(term.id)!;
+    table.push({
+      term: term.label,
+      tenfoldBrier: t.tenfoldBrier, tenfoldAuc: t.tenfoldAuc,
+      walkBrier: t.walkBrier, walkAuc: t.walkAuc,
+      decision: 'rejected', note: 'trial vs final model',
+    });
+  }
+  const placebo = ODDS_TERMS.find((t) => t.id === 'placebo')!;
+  const p = evalOddsGroups(rows, outcome, new Set([...current, 'placebo']));
+  table.push({
+    term: placebo.label,
+    tenfoldBrier: p.tenfoldBrier, tenfoldAuc: p.tenfoldAuc,
+    walkBrier: p.walkBrier, walkAuc: p.walkAuc,
+    decision: 'rejected', note: 'no economic mechanism',
+  });
   return { groups: [...current], table, columns: makeColumns(rows, current), finalMetrics: best };
 }
 
@@ -815,15 +878,18 @@ export function buildRadar(snapshot: Snapshot) {
   };
 
   // Out-of-fold calibration for the odds model: every peer's prediction comes
-  // from a fit that never saw it, then binned so predicted propensity can be
-  // compared with realized token share honestly.
+  // from a fit that never saw it, with the same nested dummy-vocabulary rule
+  // as the tournament, then binned so predicted propensity can be compared
+  // with realized token share honestly.
+  const calibrationGroups = new Set(oddsSel.groups);
   const oofOdds = new Array<number>(peerRows.length).fill(0.5);
   for (const held of folds(peerRows.length, 10, 1142026, peerOutcome)) {
     const train = complementIndices(peerRows.length, held);
-    const beta = fitOddsOn(pick(peerRows, train), pick(peerOutcome, train), oddsSel.columns, 14);
-    for (const i of held) oofOdds[i] = oddsPrediction(peerRows[i]!, dot(oddsXFor0(peerRows[i]!), beta));
+    const trainRows = pick(peerRows, train);
+    const columns = makeColumns(trainRows, calibrationGroups);
+    const beta = fitOddsOn(trainRows, pick(peerOutcome, train), columns, 14);
+    for (const i of held) oofOdds[i] = oddsPrediction(peerRows[i]!, dot(rowVec(peerRows[i]!, columns), beta));
   }
-  function oddsXFor0(r: Row): number[] { return rowVec(r, oddsSel.columns); }
   const calibBins = Array.from({ length: 10 }, (_, i) => ({ lo: i / 10, hi: (i + 1) / 10, meanPred: 0, realized: 0, n: 0 }));
   for (let i = 0; i < peerRows.length; i++) {
     const b = calibBins[Math.min(9, Math.floor(oofOdds[i]! * 10))]!;

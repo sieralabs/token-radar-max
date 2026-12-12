@@ -103,6 +103,8 @@ Final value metrics: **${x(ev.value.metrics.tenfold)}** ten-fold and **${x(ev.va
 
 ## Token-odds tournament
 
+Time tracked, log TVL and seven-day growth are fixed mechanistic controls. Every optional term then competes forward-greedily against the selected set under the same dual-validation rule as the value model; rejected rows are trials against the final selected model. This removes term-order bias rather than merely testing terms in the order they happened to be listed.
+
 | term | Brier 10-fold | AUC 10-fold | Brier walk-forward | AUC walk-forward | decision |
 |---|---:|---:|---:|---:|---|
 ${oddsLines}

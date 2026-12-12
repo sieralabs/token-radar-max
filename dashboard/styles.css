@@ -80,6 +80,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-proof details.coding .formula{font-size:8.2px;line-height:1.28;padding:8px;margin-top:4px}
 .shot-proof .detail-section[data-section="model"]{margin-top:7px;padding-top:7px}
 .shot-proof .model-evidence{grid-template-columns:430px minmax(0,1fr)}
+.shot-proof .detail-section[data-section="uncertainty"],.shot-proof .detail-section[data-section="economics"],.shot-proof .detail-section[data-section="plan"],.shot-proof .detail-section[data-section="risks"],.shot-proof .detail-section[data-section="validation"]{display:none}
 .shot-proof .detail-section[data-section="comps"]{margin-top:7px;padding-top:7px}
 .shot-proof .comp-table{font-size:8.6px;line-height:1.1}.shot-proof .comp-table th,.shot-proof .comp-table td{padding:2px 4px}.shot-proof .comp-table th{font-size:7.5px}
 .shot-proof .detail-section[data-section="comps"] .note{font-size:7.5px;line-height:1.15;margin:3px 0 0}

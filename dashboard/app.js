@@ -323,17 +323,22 @@ function renderValidation() {
   $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
   $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge ${o.seedNoise.placeboMeanAdvantage.toFixed(4)}`;
   $('#valueTerms').innerHTML = termTable(
-    ['term, in order', '10-fold miss', 'walk-fwd miss'],
+    ['term / tournament row', '10-fold miss', 'walk-fwd miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward)]),
     v.table,
   );
   $('#oddsTerms').innerHTML = termTable(
-    ['term, in order', 'Brier 10-fold', 'AUC', 'walk Brier'],
+    ['term / tournament row', 'Brier 10-fold', 'AUC', 'walk Brier'],
     o.table.map((t) => [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)]),
     o.table,
   );
+  const chainEffects = Object.entries(o.coefficients)
+    .filter(([name]) => name.startsWith('chain:'))
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([name, beta]) => `${esc(name.slice(6))} ${beta >= 0 ? '+' : ''}${beta.toFixed(2)}`)
+    .join(' · ');
   const sn = o.seedNoise;
-  $('#oddsPanel .note').innerHTML += ` <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`;
+  $('#oddsPanel .note').innerHTML += ` <b>Shrunk chain effects:</b> ${chainEffects}. <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`;
 }
 
 const decisionClass = (d) => (d.includes('kept') ? 'kept' : d.includes('rejected') ? 'rejected' : 'baseline');
