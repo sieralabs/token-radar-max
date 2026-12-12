@@ -18,10 +18,10 @@ The static dashboard is built to be audited visually, not merely asserted:
 ## Run it
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input /home/ubuntu/repos/makefun-agent/token-radar-work/token-radar-01-kit/input/snapshot.json
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input snapshot.json
 ```
 
-(or the equivalent path to a kit `snapshot.json`). Requires Node.js 22.18+. Grading runs the same program with the snapshot at `/input/snapshot.json` and writes to `/output`.
+Copy the kit's `input/snapshot.json` beside the repo first, or pass its path instead. Requires Node.js 22.18+. Grading runs the same program with the snapshot at `/input/snapshot.json` and writes to `/output`.
 
 ---
 

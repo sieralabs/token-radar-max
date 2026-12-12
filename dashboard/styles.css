@@ -31,8 +31,8 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .net-equation{display:flex;justify-content:space-between;gap:12px;align-items:center;background:#e9f0e5;border:1px solid #bfd6bf;border-radius:10px;padding:8px 10px;margin:8px 0}.net-equation b{font-size:12px;color:#244f35}.net-equation span{font-size:10px;color:#4d6256;max-width:42%}.cost-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}.cost-strip div{background:#f1ead8;border-radius:9px;padding:6px 8px;text-align:center}.cost-strip span{display:block;font-size:8.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:800}.cost-strip b{font-size:13px;font-variant-numeric:tabular-nums}
 .board-tools{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
 
-/* Dedicated detail captures: the dossier's detail images are evidence pages,
-   not modal overlays fighting the board for width. */
+/* Dedicated evidence captures: these layouts reflow the same live dashboard
+   state for static review. They do not inject capture-only figures. */
 .shot-detail .shell{display:none}
 .shot-detail .detail{position:static;width:min(960px,calc(100% - 32px));margin:14px auto;transform:none;border-radius:18px;padding:20px 22px;overflow:visible;box-shadow:0 14px 42px rgba(20,25,18,.22)}
 .shot-detail .detail .close{display:none}
