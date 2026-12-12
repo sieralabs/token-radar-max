@@ -436,8 +436,8 @@ function renderBoard() {
   const boardTvl = list.reduce((a, r) => a + r.tvl_usd, 0);
   const boardImplied = list.reduce((a, r) => a + r.implied_value_usd, 0);
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b> of ${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming; *median-imputed, never an odds boost.</span>` +
-    `<span>${counts.FARM} farm now · ${counts.MARGINAL} marginal · ${counts.SKIP} skip under this scenario</span>`;
+    `<span>Showing <b>${list.length}</b>/${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied · *median age, no odds boost · key: white curve / navy cap / √ scale</span>` +
+    `<span>${counts.FARM} farm · ${counts.MARGINAL} marginal · ${counts.SKIP} skip</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
   $('#boardTable tbody').innerHTML =
@@ -667,6 +667,7 @@ function scatterHtml(row, coefMap) {
     ticks.push(`<text x="30" y="${(py(v) + 2.5).toFixed(1)}" font-size="8" fill="#8a8570" text-anchor="end">${esc(fmt.money(10 ** v))}</text>`);
     ticks.push(`<line x1="34" y1="${py(v).toFixed(1)}" x2="37" y2="${py(v).toFixed(1)}" stroke="#c8bf9f"/>`);
   }
+  const cappedPoint = 10 ** row.formula.value_prediction_log10 > row.launch_value_usd * 1.01;
   const rowY = py(Math.log10(Math.max(1, row.launch_value_usd)));
   const rowX = px(row.formula.log_tvl);
   return `<svg class="scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="value curve scatter">
@@ -676,7 +677,7 @@ function scatterHtml(row, coefMap) {
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5" fill="none" stroke="#b74b43" stroke-width="1.8"/>
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="1.8" fill="#b74b43"/>
     ${ticks.join('')}
-  </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value.</p>`;
+  </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value${cappedPoint ? ' after the p80 ceiling; the uncapped blue curve intentionally remains above it' : ''}.</p>`;
 }
 
 
