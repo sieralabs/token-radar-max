@@ -413,7 +413,7 @@ function renderExclusions() {
 function filteredRows() {
   let out = rows.slice();
   if (state.view === 'WATCHLIST') out = out.filter((r) => r.watchlist);
-  if (state.view === 'FARM' || state.view === 'MARGINAL') out = out.filter((r) => recompute(r).verdict === state.view);
+  if (state.view === 'FARM' || state.view === 'MARGINAL' || state.view === 'SKIP') out = out.filter((r) => recompute(r).verdict === state.view);
   if (state.category) out = out.filter((r) => r.category === state.category);
   if (state.q) {
     const q = state.q.toLowerCase();
