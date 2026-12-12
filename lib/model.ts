@@ -231,6 +231,24 @@ function makeColumns(rows: Row[], groups: Set<string>): Col[] {
       });
     }
   }
+  if (groups.has('chainEffects')) {
+    // Multi-hot chain membership, not a hard-coded protocol list. The eight
+    // most frequent ecosystems in the peer court are strongly shrunk because
+    // overlapping sparse dummies otherwise reward noise rather than ecosystem
+    // token-launch propensity.
+    const counts = new Map<string, number>();
+    for (const r of rows) for (const chain of new Set(r.p.chains)) counts.set(chain, (counts.get(chain) ?? 0) + 1);
+    const chains = [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 8).map(([x]) => x).sort();
+    for (const chain of chains) {
+      columns.push({
+        name: `chain:${chain}`,
+        label: `${chain} ecosystem`,
+        group: 'chainEffects',
+        penalty: 5,
+        value: (r) => (r.p.chains.includes(chain) ? 1 : 0),
+      });
+    }
+  }
   return columns;
 }
 
@@ -344,6 +362,7 @@ const ODDS_TERMS: { id: string; label: string }[] = [
   { id: 'family', label: 'family effects, shrunk' },
   { id: 'category', label: 'category effects, shrunk' },
   { id: 'yieldFamilyCategory', label: 'yield-family category' },
+  { id: 'chainEffects', label: 'chain ecosystem effects, shrunk' },
   { id: 'chains', label: 'chain count' },
   { id: 'ownChain', label: 'named for its own chain' },
   { id: 'interaction', label: 'size × growth' },
@@ -938,6 +957,11 @@ export function buildRadar(snapshot: Snapshot) {
           familyToken: z.r.familyToken,
           yieldFamilyCategory: z.r.yieldFamilyCategory,
           slugz: z.r.slugz,
+          ...Object.fromEntries(
+            oddsSel.columns
+              .filter((c) => c.group === 'chainEffects')
+              .map((c) => [c.name, c.value(z.r)]),
+          ),
         },
       },
       economics: econ,

@@ -767,7 +767,7 @@ function openDetail(slug, keepSection = false) {
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
-coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
+coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · chain:<top ecosystem>=1 when present · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
     <div class="detail-section" data-section="model"><h4>value model on the comparable court</h4><div class="model-evidence"><div class="scatter-wrap">${scatterHtml(row, vc)}</div><div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['launch central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
