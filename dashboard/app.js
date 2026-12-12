@@ -166,8 +166,8 @@ function renderCards() {
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/40`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
-    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · 10-fold ${fmt.mult(ev.value.metrics.tenfold)}`],
-    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
+    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · ${fmt.mult((ev.value.table[0]?.walkforward ?? NaN) / ev.value.metrics.walkforward)} better than flat · 10-fold ${fmt.mult(ev.value.metrics.tenfold)}`],
+    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · ${fmt.pct(1 - ev.odds.metrics.tenfoldBrier / (ev.odds.table[0]?.tenfoldBrier || 1), 0)} below base · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', fmt.pct(ev.value.centralCoverage, 0), `central-band empirical coverage · ${fmt.pct(ev.value.wideCoverage, 0)} wide`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap makes every rank range'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
@@ -372,7 +372,7 @@ function rowHtml(row) {
     <td class="protocol"><b>${esc(row.name)}</b><span>${esc(row.category || 'uncategorized')} · ${esc(row.chains.slice(0, 3).join(', ') || 'chain n/a')}</span><div class="badges">${badgeHtml(row)}</div></td>
     <td class="num">${fmt.money(row.tvl_usd)}</td>
     <td class="num ${deltaClass}">${deltaText}</td>
-    <td class="num">${fmt.age(row.age_days)}</td>
+    <td class="num">${row.age_days === null ? 'imputed*' : fmt.age(row.age_days)}</td>
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
@@ -399,7 +399,7 @@ function renderBoard() {
   const boardTvl = list.reduce((a, r) => a + r.tvl_usd, 0);
   const boardImplied = list.reduce((a, r) => a + r.implied_value_usd, 0);
   $('#boardMeta').innerHTML =
-    `<span>Showing <b>${list.length}</b> of ${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming.</span>` +
+    `<span>Showing <b>${list.length}</b> of ${rows.length} · ${fmt.money(boardTvl)} TVL · ${fmt.money(boardImplied)} implied; scenario: ${fmt.money(state.position)} position, ${state.drop}% drop share, ${state.weeks} weeks, ${state.participation}% of TVL farming; *median-imputed, never an odds boost.</span>` +
     `<span>${counts.FARM} farm now · ${counts.MARGINAL} marginal · ${counts.SKIP} skip under this scenario</span>`;
   const shown = list.slice(0, ROW_LIMIT);
   const hidden = list.length - shown.length;
@@ -555,7 +555,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     if (!row?.formula) return `input ${x.toFixed(4)}`;
     if (name === 'ltv') return `log10 TVL = ${row.formula.log_tvl.toFixed(2)}`;
     if (name === 'ltv2') return `ltv²/4 = ${x.toFixed(4)}`;
-    if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → ${x.toFixed(4)}`;
+    if (name === 'chainz') return `${row.formula.chain_count} chain${row.formula.chain_count === 1 ? '' : 's'} → ${x.toFixed(4)}, fitted span control`;
     return `input ${x.toFixed(4)}`;
   };
   for (const [name, beta, x, c] of vAudit.parts) {
