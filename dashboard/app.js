@@ -478,7 +478,7 @@ function renderValidation() {
   const vOpt = optionalTrials(v.table);
   const oOpt = optionalTrials(o.table);
   $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)} / ${fmt.mult(v.metrics.rolling)}</span> · ${vOpt.filter((t) => t.decision === 'kept').length}/${vOpt.length} terms survive`;
-  $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · ${oOpt.filter((t) => t.decision === 'kept').length}/${oOpt.length} terms survive · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
+  $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · ${oOpt.filter((t) => t.decision === 'kept').length}/${oOpt.length} terms survive · placebo noise edge <span class="nowrap">${signedFixed(o.seedNoise.placeboMeanAdvantage, 5)}</span>`;
   $('#valueTerms').innerHTML = termTable(
     ['term / tournament row', '10-fold miss', 'walk-fwd miss', 'rolling miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward), fmt.mult(t.rolling)]),
@@ -511,7 +511,7 @@ function renderValidation() {
     ['sibling & chain hygiene', `Sibling-token evidence excludes the row itself. Primary random folds are stricter than deployment: they exclude held-out strict-peer outcomes and refit median-age imputation inside each training fold, while retaining deployment-visible background. Walk-forward also recomputes counts from each pre-cutoff prefix. The transductive deployment-input sensitivity is Brier ${fmt.fixed(o.metrics.deploymentInputBrier, 3)} versus strict primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}. It cannot distinguish a new token from an existing sibling. Chain terms are shrunk deployment controls, not protocol identity.`],
     ['core signal & rank uncertainty', `Dropping age/TVL/growth gives 10-fold/WF Brier ${o.coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${fmt.fixed(a.tenfoldBrier, 3)}/${fmt.fixed(a.walkBrier, 3)}`).join(' · ')} versus core ${fmt.fixed(oddsCore.tenfoldBrier, 3)}/${fmt.fixed(oddsCore.walkBrier, 3)}. Age carries most odds signal; TVL and growth are required controls. Ranks use central-90% paired bootstrap intervals.`],
     ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${signedFixed(o.chainAblation.meanImprovement, 4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
-    ['fold-seed audit', `Across ${sn.seeds} reseeds the placebo's mean Brier edge is ${signedFixed(sn.placeboMeanAdvantage, 4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted.`],
+    ['fold-seed audit', `Across ${sn.seeds} reseeds the placebo's mean Brier edge is ${signedFixed(sn.placeboMeanAdvantage, 5)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted.`],
   ].map(noteCard).join('');
 }
 

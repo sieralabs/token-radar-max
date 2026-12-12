@@ -1063,12 +1063,12 @@ export function buildRadar(snapshot: Snapshot) {
   const placeboOddsSet = new Set([...oddsSel.groups, 'placebo']);
   const seedNoiseRows = Array.from({ length: 20 }, (_, k) => {
     const seed = 1142026 + k * 7919;
-    const finalMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed).tenfoldBrier;
-    const placeboMetric = evalOddsGroups(peerRows, peerOutcome, placeboOddsSet, seed).tenfoldBrier;
+    const finalMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed, siblingBackground).tenfoldBrier;
+    const placeboMetric = evalOddsGroups(peerRows, peerOutcome, placeboOddsSet, seed, siblingBackground).tenfoldBrier;
     return { seed, finalMetric, placeboMetric, advantage: finalMetric - placeboMetric };
   });
   const oddsSeedNoise = {
-    method: '20 deterministic reseeds of the same 10-fold odds audit; positive advantage means the placebo scores lower Brier',
+    method: '20 deterministic reseeds of the same strict 10-fold odds audit; positive advantage means the placebo scores lower Brier',
     seeds: seedNoiseRows.length,
     finalMeanBrier: round(mean(seedNoiseRows.map((r) => r.finalMetric)), 5),
     placeboMeanBrier: round(mean(seedNoiseRows.map((r) => r.placeboMetric)), 5),
@@ -1080,13 +1080,13 @@ export function buildRadar(snapshot: Snapshot) {
   const oddsWithoutChain = new Set([...finalOddsSet].filter((g) => g !== 'chainEffects'));
   const chainAblationRows = finalOddsSet.has('chainEffects')
     ? seedNoiseRows.map(({ seed }) => {
-      const withoutMetric = evalOddsGroups(peerRows, peerOutcome, oddsWithoutChain, seed).tenfoldBrier;
-      const withMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed).tenfoldBrier;
+      const withoutMetric = evalOddsGroups(peerRows, peerOutcome, oddsWithoutChain, seed, siblingBackground).tenfoldBrier;
+      const withMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed, siblingBackground).tenfoldBrier;
       return { seed, withoutMetric, withMetric, improvement: withoutMetric - withMetric };
     })
     : [];
   const chainAblation = {
-    method: '20 deterministic reseeds; positive improvement means chain-ecosystem controls lower Brier versus the same model without them',
+    method: '20 deterministic strict-audit reseeds; positive improvement means chain-ecosystem controls lower Brier versus the same model without them',
     seeds: chainAblationRows.length,
     meanImprovement: chainAblationRows.length ? round(mean(chainAblationRows.map((r) => r.improvement)), 5) : 0,
     positiveSeeds: chainAblationRows.filter((r) => r.improvement > 0).length,
