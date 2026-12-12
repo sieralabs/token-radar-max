@@ -872,12 +872,14 @@ export function buildRadar(snapshot: Snapshot) {
     });
   }
 
-  // The point estimate is capped as a no-extrapolation guard, but the
-  // residual bands are deliberately not capped: they are the uncertainty of
-  // the fitted curve before that guard, and capping them would collapse the
-  // upper band onto the point estimate for exactly the rows with most risk.
+  // The point estimate is capped as a no-extrapolation guard, but residual
+  // bands are deliberately calculated around the uncapped fitted curve: the
+  // out-of-fold residuals are defined against that curve, and clipping the
+  // band at the guard would collapse the upper interval onto the point
+  // estimate for exactly the rows with most extrapolation risk.
   const rows = prelim.map((z, i) => {
     const lv = z.launchValue;
+    const bandLv = 10 ** z.rawLog;
     const econ = farmEconomics(z.r, lv, z.odds);
     const age = ageDays(snapshot.as_of, z.r.p.listed_at);
     return {
@@ -897,14 +899,14 @@ export function buildRadar(snapshot: Snapshot) {
       implied_value_usd: Math.max(1, Math.round(z.implied)),
       launch_value_usd: Math.round(lv),
       token_odds: round(z.odds, 4),
-      p10_usd: Math.round(lv * 10 ** rq.p05),
-      p25_usd: Math.round(lv * 10 ** rq.p25),
-      p75_usd: Math.round(lv * 10 ** rq.p75),
-      p90_usd: Math.round(lv * 10 ** rq.p95),
-      implied_p10_usd: Math.round(lv * 10 ** rq.p05 * z.odds),
-      implied_p25_usd: Math.round(lv * 10 ** rq.p25 * z.odds),
-      implied_p75_usd: Math.round(lv * 10 ** rq.p75 * z.odds),
-      implied_p90_usd: Math.round(lv * 10 ** rq.p95 * z.odds),
+      p10_usd: Math.round(bandLv * 10 ** rq.p05),
+      p25_usd: Math.round(bandLv * 10 ** rq.p25),
+      p75_usd: Math.round(bandLv * 10 ** rq.p75),
+      p90_usd: Math.round(bandLv * 10 ** rq.p95),
+      implied_p10_usd: Math.round(bandLv * 10 ** rq.p05 * z.odds),
+      implied_p25_usd: Math.round(bandLv * 10 ** rq.p25 * z.odds),
+      implied_p75_usd: Math.round(bandLv * 10 ** rq.p75 * z.odds),
+      implied_p90_usd: Math.round(bandLv * 10 ** rq.p95 * z.odds),
       rank_lo: rankLo[i],
       rank_hi: rankHi[i],
       watchlist: watch.has(z.r.p.slug),

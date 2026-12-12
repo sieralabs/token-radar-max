@@ -13,6 +13,7 @@
 const R = window.RADAR;
 if (!R || !Array.isArray(R.rows)) throw new Error('window.RADAR missing or malformed');
 const rows = R.rows;
+const rangeScale = Math.max(...rows.map((r) => r.implied_p75_usd || 0), 1) * 1.05;
 
 // ---------------------------------------------------------------------------
 // Tiny DOM + format helpers
@@ -385,7 +386,7 @@ function rangeHtml(row) {
   // residual band scaled by the same launch odds as the point estimate.
   const lo = Math.max(1, row.implied_p25_usd);
   const hi = Math.max(lo, row.implied_p75_usd);
-  const max = rows[0].implied_value_usd * 1.15;
+  const max = rangeScale;
   const l = Math.min(96, lo / max * 100);
   const w = Math.max(4, Math.min(98, hi / max * 100) - l);
   const m = Math.min(99, row.implied_value_usd / max * 100);
@@ -704,7 +705,7 @@ function counterfactualHtml(row, vc, oc, oSum) {
     const older = Math.sqrt((row.formula.age_days + 365) / 365);
     add('one more year with no token', outcome(baseLtv, f.growth, older));
   }
-  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed. The negative growth sign is a fitted cross-sectional association, not a causal claim: otherwise similar fast growers less often remain no-token opportunities in this snapshot.</p></div>`;
+  return `<div class="cf-box"><div class="calib-title">what moves this number</div><table class="cf-table"><thead><tr><th>if its record changed</th><th class="num">implied</th><th class="num">vs today</th></tr></thead><tbody>${rowsOut.join('')}</tbody></table><p class="note">Counterfactuals refit nothing: they move one input through the printed fitted coefficients while holding the others fixed. The negative growth sign is a fitted cross-sectional association, not a causal claim: otherwise similar fast growers less often already have a token in this snapshot.</p></div>`;
 }
 
 /** Tiny predicted-vs-realized calibration plot from out-of-fold odds bins. */
@@ -766,7 +767,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
       ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
       ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Launch bands come from out-of-fold residual quantiles conditional on a token launch; they are deliberately shown before the p80 point-estimate ceiling so uncertainty does not collapse onto the cap, and the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
+    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p80 ceiling to the point estimate; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money2(e.net)],
