@@ -111,7 +111,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover .accounting-bar{height:16px}
 .shot-cover .legend-grid{gap:2px 10px;margin-top:4px}
 .shot-cover .legend-grid div{font-size:9px}
-.shot-cover .toolbar{grid-template-columns:1.18fr 1.17fr .8fr .8fr .7fr .85fr;gap:5px;margin:4px 0;padding:5px 8px;border-radius:9px}
+.shot-cover .toolbar{grid-template-columns:1.0fr 1.35fr .8fr .8fr .7fr .85fr;gap:5px;margin:4px 0;padding:5px 8px;border-radius:9px}
 .shot-cover .toolbar label{gap:3px;font-size:8px;letter-spacing:.03em}
 .shot-cover .toolbar input[type=search],.shot-cover .toolbar input[type=number],.shot-cover .toolbar select{padding:2px 4px;font-size:9px;border-radius:5px}
 .shot-cover .toolbar span{min-width:20px;font-size:8px}
@@ -123,10 +123,10 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover .integrity>div{padding:4px 7px;font-size:9px}
 .shot-cover .integrity b{font-size:8px;margin-bottom:2px}
 .shot-cover .warn-chip{font-size:8.5px;padding:0 5px}
-.shot-cover .validation-grid{gap:8px;margin-top:0;display:none}
+.shot-cover .validation-grid{gap:6px;margin-top:0;display:grid}
 .shot-cover .validation-grid .panel .note{display:none}
-.shot-cover .mini-table th{font-size:8.5px;padding:2px 5px}
-.shot-cover .mini-table td{font-size:9.5px;padding:1.5px 5px}
+.shot-cover .mini-table th{font-size:7.6px;padding:1px 4px}
+.shot-cover .mini-table td{font-size:8.2px;padding:1px 4px;line-height:1.15}
 .shot-cover .board-panel{padding-top:6px;margin-bottom:0}
 .shot-cover .board-head .eyebrow{font-size:8.5px}
 .shot-cover .board-head h3{font-size:13px}
@@ -156,7 +156,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .cover-econ b{color:#1c5c46}
 /* cover with an open detail: the drawer becomes a right-hand column beside
    the board — the real detail DOM, just laid out for the capture. */
-.shot-cover.has-detail .detail{display:block;position:fixed;top:35%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:8px 10px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
+.shot-cover.has-detail .detail{display:block;position:fixed;top:52%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:6px 8px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
 .shot-cover.has-detail .board-panel{width:69%}
 .shot-cover.has-detail .board-wrap{overflow:hidden}
 .shot-cover.has-detail .detail h2{font-size:16px;margin-bottom:0;white-space:nowrap}
@@ -168,7 +168,22 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .detail .detail-grid div{padding:4px}
 .shot-cover.has-detail .detail .detail-grid b{font-size:11px}
 .shot-cover.has-detail .detail .detail-grid span{font-size:7.5px}
-.shot-cover.has-detail .detail-section:not([data-section="formula"]):not([data-section="economics"]):not([data-section="validation"]){display:none}
+.shot-cover.has-detail .detail h2{font-size:15px}
+.shot-cover.has-detail .detail-sub{font-size:8.6px;margin-bottom:2px}
+.shot-cover.has-detail .detail>.detail-grid{gap:3px;margin:3px 0}
+.shot-cover.has-detail .detail>.detail-grid div{padding:3px}
+.shot-cover.has-detail .detail-section{margin-top:4px;padding-top:3px}
+.shot-cover.has-detail .detail-section h4{margin-bottom:2px}
+.shot-cover.has-detail .ladder-table th,.shot-cover.has-detail .ladder-table td{padding:1px 3px;font-size:8.8px}
+.shot-cover.has-detail .detail-section[data-section="economics"] .detail-grid{gap:3px;margin:3px 0}
+.shot-cover.has-detail .detail-section[data-section="economics"] .detail-grid div{padding:3px}
+.shot-cover.has-detail .detail-section[data-section="economics"] .net-equation{padding:3px 4px;margin:3px 0}
+.shot-cover.has-detail .detail-section[data-section="economics"] .net-equation b{font-size:8px;line-height:1.1}
+.shot-cover.has-detail .detail-section[data-section="economics"] .net-equation span{font-size:7px;line-height:1.1}
+.cover-note{display:none}
+.shot-cover .cover-note{display:block;font-size:7.6px;line-height:1.12;margin:2px 0 0;color:var(--muted)}
+.shot-cover.has-detail .detail-section:not([data-section="formula"]):not([data-section="economics"]){display:none}
+.shot-cover.has-detail .detail>.detail-grid div:nth-last-child(-n+3){display:none}
 .shot-cover.has-detail .ladder-table th,.shot-cover.has-detail .ladder-table td{padding:1.5px 4px;font-size:9.2px}
 .shot-cover.has-detail .sens-matrix th,.shot-cover.has-detail .sens-matrix td{padding:2px 4px;font-size:8.5px}
 .shot-cover.has-detail .coding{display:none}
