@@ -291,11 +291,14 @@ const missFactor = (caps: number[], predLog: number[], idx: number[]): number =>
   median(idx.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - predLog[i]!)));
 
 function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>): ValueMetrics & { columns: Col[] } {
-  const columns = makeColumns(rows, groups);
+  // Dummy vocabularies are refit inside every validation split: frequency is
+  // unsupervised, but even that information should not cross the fold boundary.
+  const finalColumns = makeColumns(rows, groups);
   const n = rows.length;
   const pred = new Array<number>(n).fill(NaN);
   for (const held of folds(n, 10, 20261114)) {
     const train = complementIndices(n, held);
+    const columns = makeColumns(pick(rows, train), groups);
     const fit = fitValueOn(pick(rows, train), pick(caps, train), columns);
     const pp = held.map((i) => dot(rowVec(rows[i]!, columns), fit.beta));
     held.forEach((rowIndex, j) => { pred[rowIndex] = pp[j]!; });
@@ -305,19 +308,23 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>): Valu
   let walkforward = NaN;
   if (dated.length >= 20) {
     const cut = Math.floor(dated.length * 0.7);
-    const fit = fitValueOn(pick(rows, dated.slice(0, cut)), pick(caps, dated.slice(0, cut)), columns);
+    const trainRows = pick(rows, dated.slice(0, cut));
+    const columns = makeColumns(trainRows, groups);
+    const fit = fitValueOn(trainRows, pick(caps, dated.slice(0, cut)), columns);
     const testIdx = dated.slice(cut);
     walkforward = median(testIdx.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - dot(rowVec(rows[i]!, columns), fit.beta))));
   }
-  return { tenfold, walkforward, columns };
+  return { tenfold, walkforward, columns: finalColumns };
 }
 
 function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026): OddsMetrics & { columns: Col[] } {
-  const columns = makeColumns(rows, groups);
+  // Same nested-vocabulary rule as the value validation above.
+  const finalColumns = makeColumns(rows, groups);
   const n = rows.length;
   const pred = new Array<number>(n).fill(0.5);
   for (const held of folds(n, 10, seed, outcome)) {
     const train = complementIndices(n, held);
+    const columns = makeColumns(pick(rows, train), groups);
     const beta = fitOddsOn(pick(rows, train), pick(outcome, train), columns, 14);
     for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
   }
@@ -326,8 +333,10 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   let walkY: number[] = [];
   if (dated.length >= 30) {
     const cut = Math.floor(dated.length * 0.7);
+    const trainRows = pick(rows, dated.slice(0, cut));
+    const columns = makeColumns(trainRows, groups);
     const testIdx = dated.slice(cut);
-    const beta = fitOddsOn(pick(rows, dated.slice(0, cut)), pick(outcome, dated.slice(0, cut)), columns, 14);
+    const beta = fitOddsOn(trainRows, pick(outcome, dated.slice(0, cut)), columns, 14);
     walkP = testIdx.map((i) => oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta)));
     walkY = pick(outcome, testIdx);
   }
@@ -336,7 +345,7 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
     tenfoldAuc: auc(outcome, pred),
     walkBrier: walkY.length ? brier(walkY, walkP) : NaN,
     walkAuc: walkY.length ? auc(walkY, walkP) : NaN,
-    columns,
+    columns: finalColumns,
   };
 }
 
