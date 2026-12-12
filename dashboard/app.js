@@ -294,7 +294,7 @@ function renderValidation() {
     o.table,
   );
   const sn = o.seedNoise;
-  $('#oddsPanel .note').innerHTML += ` <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted.`;
+  $('#oddsPanel .note').innerHTML += ` <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`;
 }
 
 const decisionClass = (d) => (d.includes('kept') ? 'kept' : d.includes('rejected') ? 'rejected' : 'baseline');
@@ -315,7 +315,7 @@ function validationSummaryHtml() {
   const rowsHtml = [
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
-    ['placebo audit', `+${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
+    ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
   return `<table class="validation-summary"><thead><tr><th>validation snapshot</th><th class="num">primary</th><th class="num">held-out / audit</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
 }

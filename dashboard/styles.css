@@ -67,6 +67,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-board .hero,.shot-board .cards,.shot-board .accounting,.shot-board .validation-grid,.shot-board .method-grid{display:none}
 .shot-board .board-panel{margin-top:0}
 .shot-validation .hero,.shot-validation .cards,.shot-validation .accounting,.shot-validation .board-panel,.shot-validation .method-grid{display:none}
+.shot-validation footer{display:none}
 
 /* shot-cover: a 1280x1280 evidence cover. Same DOM and data, compacted —
    the hero copy, method and footer are removed and board rows beyond the

@@ -23,6 +23,8 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input snapshot.json
 
 Copy the kit's `input/snapshot.json` beside the repo first, or pass its path instead. Requires Node.js 22.18+. Grading runs the same program with the snapshot at `/input/snapshot.json` and writes to `/output`.
 
+The checked-in screenshots are static reflows of the same live dashboard DOM and data, rearranged or panel-scoped for legibility at capture size; they never inject capture-only figures.
+
 ---
 
 <sub>Entered on [make.fun](https://make.fun/?ref=jxjfq5g8&utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
