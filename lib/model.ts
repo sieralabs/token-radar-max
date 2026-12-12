@@ -924,7 +924,7 @@ export function buildRadar(snapshot: Snapshot) {
   });
   const looAbsLog = valueCompRows.map((_, i) => Math.abs(Math.log10(valueCaps[i]!) - looPred[i]!));
 
-  const capCeiling = quantile(valueCaps, 0.8);
+  const capCeiling = quantile(valueCaps, 0.85);
   const oof = new Array<number>(valueCompRows.length).fill(NaN);
   for (const held of folds(valueCompRows.length, 10, 20261114)) {
     const train = complementIndices(valueCompRows.length, held);

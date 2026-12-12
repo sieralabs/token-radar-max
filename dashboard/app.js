@@ -240,7 +240,7 @@ function renderFittedEquation() {
   }
   if (catCount) terms.push(`+ shrunk category effects (Σβ·1[cat], ${catCount} levels)`);
   if (famCount) terms.push(`+ shrunk family effects (${famCount} levels)`);
-  el.innerHTML = `Fitted conditional log10 cap = <code>${esc(terms.join(' '))}</code>, capped at the clean-comps 80th percentile; then multiplied by launch odds.`;
+  el.innerHTML = `Fitted conditional log10 cap = <code>${esc(terms.join(' '))}</code>, capped at the clean-comps 85th percentile; then multiplied by launch odds.`;
 }
 
 function renderAccounting() {
@@ -649,7 +649,7 @@ function ladderHtml(vAudit, capCeiling, row) {
     cur = before * 10 ** c;
     rowsHtml.push(`<tr><td>${esc(termLabel(name))}</td><td class="num">×${(10 ** c).toFixed(2)}</td><td class="num">${fmt.money(cur)}</td><td>${esc(termEvidence(name, x))}</td></tr>`);
   }
-  rowsHtml.push(`<tr class="ladder-cap"><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p80 ${fmt.money(capCeiling)}</td></tr>`);
+  rowsHtml.push(`<tr class="ladder-cap"><td>ceiling</td><td class="num">min</td><td class="num">${fmt.money(Math.min(cur, capCeiling))}</td><td>clean-comps p85 ${fmt.money(capCeiling)}</td></tr>`);
   return `<table class="ladder-table"><thead><tr><th>step</th><th class="num">factor</th><th class="num">running</th><th>evidence</th></tr></thead><tbody>${rowsHtml.join('')}</tbody></table>`;
 }
 
@@ -721,7 +721,7 @@ function scatterHtml(row, coefMap) {
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="5" fill="none" stroke="#b74b43" stroke-width="1.8"/>
     <circle cx="${rowX.toFixed(1)}" cy="${rowY.toFixed(1)}" r="1.8" fill="#b74b43"/>
     ${ticks.join('')}
-  </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value${cappedPoint ? ' after the p80 ceiling; the uncapped blue curve intentionally remains above it' : ''}.</p>`;
+  </svg><p class="note">Points: ${comps.length} clean comparable token economies (TVL × market cap, log-log). Blue curve: the fitted conditional value at this row's other features; shaded band: empirical 25–75% out-of-fold residual range. Red ring: this row's launch value${cappedPoint ? ' after the p85 ceiling; the uncapped blue curve intentionally remains above it' : ''}.</p>`;
 }
 
 
@@ -818,7 +818,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
       ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
       ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p80 ceiling to the point estimate; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
+    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money2(e.net)],
