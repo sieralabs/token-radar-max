@@ -378,10 +378,44 @@ function huberFitClient(x, y, penalty, iterations = 4) {
   return { beta, weights };
 }
 
+const YIELD_FAMILY_CATS_CLIENT = new Set(['Yield', 'Yield Aggregator', 'Onchain Capital Allocator', 'Risk Curators', 'Basis Trading']);
+
+function compContinuousValue(comp, name) {
+  if (!comp.features) return NaN;
+  const ltv = Math.log10(Math.max(1, comp.tvl_usd)) - 7;
+  const g = comp.change_7d == null ? 0 : Math.max(-80, Math.min(120, comp.change_7d)) / 100;
+  const actualAge = (() => {
+    if (!comp.listed_at) return null;
+    const a = Date.parse(`${R.as_of}T00:00:00Z`);
+    const b = Date.parse(`${comp.listed_at}T00:00:00Z`);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    return Math.max(0, Math.floor((a - b) / 86400000));
+  })();
+  const age = actualAge ?? R.evidence.value.medianAgeDays;
+  const lower = `${comp.slug} ${comp.name}`.toLowerCase();
+  switch (name) {
+    case 'ltv': return ltv;
+    case 'ltv2': return (Math.max(0, ltv) * Math.max(0, ltv)) / 4;
+    case 'growth': return g;
+    case 'growthPos': return Math.max(0, g);
+    case 'growthNeg': return Math.min(0, g);
+    case 'growthMissing': return comp.change_7d === null ? 1 : 0;
+    case 'ageLog': return Math.log10(Math.max(1, age + 30)) - 2.5;
+    case 'ageSqrt': return Math.sqrt(Math.max(0.02, age / 365));
+    case 'ageMissing': return actualAge === null ? 1 : 0;
+    case 'chainz': return 1 - Math.log1p(comp.chains.length) / Math.log1p(5);
+    case 'ownChain': return comp.chains.some((c) => c.length > 2 && lower.includes(c.toLowerCase())) ? 1 : 0;
+    case 'ltvGrowth': return (ltv * g) / 2;
+    case 'yieldFamilyCategory': return comp.category !== null && YIELD_FAMILY_CATS_CLIENT.has(comp.category) ? 1 : 0;
+    case 'slugz': return (comp.slug.length - 12) / 10;
+    default: return comp.features[name];
+  }
+}
+
 function compColumnValue(comp, col, columns) {
   const name = col.name;
   if (name === 'intercept') return 1;
-  if (Object.prototype.hasOwnProperty.call(comp.features, name)) return comp.features[name];
+  if (Object.prototype.hasOwnProperty.call(comp.features ?? {}, name)) return compContinuousValue(comp, name);
   for (const key of ['category', 'family']) {
     const prefix = `${key}:`;
     if (!name.startsWith(prefix)) continue;
@@ -398,13 +432,15 @@ function compColumnValue(comp, col, columns) {
 
 function refitValueAudit() {
   const columns = R.evidence.value.columns || [];
-  if (!columns.length || !R.comps?.length) return { matched: 0, total: 0, maxDiff: Infinity, ok: false };
+  const publishedCoefficients = R.evidence.value.coefficients || {};
+  if (!columns.length || !R.comps?.length || Object.keys(publishedCoefficients).length !== columns.length) {
+    return { matched: 0, total: columns.length, maxDiff: Infinity, ok: false };
+  }
   const x = R.comps.map((comp) => columns.map((col) => compColumnValue(comp, col, columns)));
   const y = R.comps.map((comp) => Math.log10(Math.max(1, comp.mcap_usd)));
   const fit = huberFitClient(x, y, columns.map((col) => col.penalty), 4);
-  const diffs = columns.map((col, i) => Math.abs((fit.beta[i] ?? NaN) - (R.evidence.value.coefficients[col.name] ?? NaN)));
-  const tolerance = 0.000005000001;
-  const matched = diffs.filter((d) => d <= tolerance).length;
+  const diffs = columns.map((col, i) => Math.abs((fit.beta[i] ?? NaN) - (publishedCoefficients[col.name] ?? NaN)));
+  const matched = columns.filter((col, i) => Math.round((fit.beta[i] ?? NaN) * 1e5) / 1e5 === publishedCoefficients[col.name]).length;
   return { matched, total: columns.length, maxDiff: Math.max(...diffs), ok: matched === columns.length };
 }
 
@@ -588,7 +624,7 @@ function rangeHtml(row) {
   const rangeMoney = (n) => (n >= 1e6 ? '$' + nf1.format(n / 1e6) + 'M' : fmt.money(n));
   const compactRange = (a, b) => a >= 1e6 && b >= 1e6 ? `$${nf1.format(a / 1e6)}–${nf1.format(b / 1e6)}M` : `${rangeMoney(a)}–${rangeMoney(b)}`;
   const cappedPoint = rawLaunch > row.launch_value_usd * 1.01;
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${cappedPoint ? ' <span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''} <span class="rangelabel">${cappedPoint ? '' : '50% '}${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><div class="rangehead"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${cappedPoint ? '<span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''}</div><div class="rangelower"><span class="rangelabel">${cappedPoint ? '' : '50% '}${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div></div>`;
 }
 
 const signedMoney = (n) => (n > 0 ? '+' : '') + fmt.money(n);
