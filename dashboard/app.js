@@ -90,6 +90,7 @@ function readState(params) {
   };
   return {
     view: params.get('view') || BASE.view,
+    tier: params.get('tier') || '',
     q: params.get('q') || '',
     category: params.get('category') || '',
     sort: params.get('sort') || BASE.sort,
@@ -112,6 +113,7 @@ function syncQuery() {
   if (state.view !== BASE.view) p.set('view', state.view);
   if (state.q) p.set('q', state.q);
   if (state.category) p.set('category', state.category);
+  if (state.tier) p.set('tier', state.tier);
   if (state.sort !== BASE.sort) p.set('sort', state.sort);
   if (state.dir !== BASE.dir) p.set('dir', String(state.dir));
   if (state.position !== BASE.position) p.set('position', String(state.position));
@@ -428,6 +430,9 @@ function filteredRows() {
   let out = rows.slice();
   if (state.view === 'WATCHLIST') out = out.filter((r) => r.watchlist);
   if (state.view === 'FARM' || state.view === 'MARGINAL' || state.view === 'SKIP') out = out.filter((r) => recompute(r).verdict === state.view);
+  if (state.tier === 'watchlist') out = out.filter((r) => r.watchlist);
+  if (state.tier === 'offlist') out = out.filter((r) => !r.watchlist && r.above_floor);
+  if (state.tier === 'belowfloor') out = out.filter((r) => !r.above_floor);
   if (state.category) out = out.filter((r) => r.category === state.category);
   if (state.q) {
     const q = state.q.toLowerCase();
@@ -476,6 +481,8 @@ function rangeHtml(row) {
   return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span>${cappedPoint ? ' <span class="capbadge" title="point estimate clipped at the clean-comps p85 no-extrapolation ceiling">p85 cap</span>' : ''} <span class="rangelabel">${cappedPoint ? '' : '50% '}${compactRange(lo, hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
+const signedMoney = (n) => (n > 0 ? '+' : '') + fmt.money(n);
+
 function rowHtml(row) {
   const e = recompute(row);
   const delta = row.change_7d;
@@ -490,7 +497,7 @@ function rowHtml(row) {
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
-    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline"><span class="nowrap">net ${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span><span class="nowrap">BE drop ${fmt.pct(e.breakevenDropShare, 1)}</span></div></td>
+    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline"><span class="nowrap">net ${signedMoney(e.net)} · ${signedMoney(e.netPerHour)}/h</span><br><span class="netsep"> · </span><span class="nowrap">BE drop ${fmt.pct(e.breakevenDropShare, 1)}</span></div></td>
   </tr>`;
 }
 
@@ -939,6 +946,7 @@ function initControls() {
     cats.map((c) => `<option ${c === state.category ? 'selected' : ''}>${esc(c)}</option>`).join('');
 
   $('#search').value = state.q;
+  $('#tier').value = state.tier;
   $('#position').value = state.position;
   $('#dropShare').value = state.drop;
   $('#weeks').value = state.weeks;
@@ -959,6 +967,7 @@ function initControls() {
 
   on($('#search'), 'input', (e) => { state.q = e.target.value; if (state.detail) closeDetail(); changed(); });
   on($('#category'), 'change', (e) => { state.category = e.target.value; changed(); });
+  on($('#tier'), 'change', (e) => { state.tier = e.target.value; changed(); });
   on($('#position'), 'input', (e) => {
     const v = +e.target.value;
     state.position = Number.isFinite(v) ? Math.max(100, v) : BASE.position;

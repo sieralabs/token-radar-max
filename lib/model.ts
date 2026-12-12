@@ -339,6 +339,41 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed 
   return { tenfold, walkforward, rolling, columns: finalColumns };
 }
 
+function evalFlatMultiple(rows: Row[], caps: number[]): ValueMetrics {
+  const ratioOffset = (idx: number[]) => median(idx.map((i) => Math.log10(Math.max(1e-9, caps[i]! / Math.max(1, rows[i]!.p.tvl_usd)))));
+  const predAt = (i: number, offset: number) => Math.log10(Math.max(1, rows[i]!.p.tvl_usd)) + offset;
+  const pred = new Array<number>(rows.length).fill(NaN);
+  for (const held of folds(rows.length, 10, 20261114)) {
+    const train = complementIndices(rows.length, held);
+    const offset = ratioOffset(train);
+    for (const i of held) pred[i] = predAt(i, offset);
+  }
+  const tenfold = missFactor(caps, pred, rows.map((_, i) => i));
+  const dated = datedIndices(rows);
+  let walkforward = NaN;
+  let rolling = NaN;
+  if (dated.length >= 20) {
+    const cut = Math.floor(dated.length * 0.7);
+    const trainIdx = dated.slice(0, cut);
+    const testIdx = dated.slice(cut);
+    const offset = ratioOffset(trainIdx);
+    walkforward = median(testIdx.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - predAt(i, offset))));
+    const horizon = Math.max(3, Math.floor(dated.length * 0.15));
+    const windowMedians: number[] = [];
+    for (const frac of [0.5, 0.6, 0.7, 0.8]) {
+      const rollingCut = Math.floor(dated.length * frac);
+      const rollingEnd = Math.min(dated.length, rollingCut + horizon);
+      const rollingTrain = dated.slice(0, rollingCut);
+      const rollingTest = dated.slice(rollingCut, rollingEnd);
+      if (rollingTrain.length < 8 || rollingTest.length < 3) continue;
+      const rollingOffset = ratioOffset(rollingTrain);
+      windowMedians.push(median(rollingTest.map((i) => 10 ** Math.abs(Math.log10(caps[i]!) - predAt(i, rollingOffset)))));
+    }
+    rolling = windowMedians.length ? median(windowMedians) : NaN;
+  }
+  return { tenfold, walkforward, rolling };
+}
+
 function rowsWithTrainSiblingCounts(rows: Row[], trainIdx: number[]): Row[] {
   // Strict temporal validation for the sibling-token control: at a historical
   // cutoff only token rows in the training prefix are observable. A test-row
@@ -453,7 +488,7 @@ const ODDS_TERMS: { id: string; label: string }[] = [
  */
 function selectValueModel(rows: Row[], caps: number[]) {
   const table: { term: string; tenfold: number; walkforward: number; rolling: number; decision: string; note?: string }[] = [];
-  const flat = evalValueGroups(rows, caps, new Set());
+  const flat = evalFlatMultiple(rows, caps);
   table.push({ term: 'flat median multiple', tenfold: flat.tenfold, walkforward: flat.walkforward, rolling: flat.rolling, decision: 'baseline' });
   const size = evalValueGroups(rows, caps, new Set(['size']));
   table.push({ term: 'size curve, log TVL', tenfold: size.tenfold, walkforward: size.walkforward, rolling: size.rolling, decision: 'core, kept' });
