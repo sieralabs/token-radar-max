@@ -784,7 +784,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       sec.style.display = wanted.has(sec.dataset.section) ? '' : 'none';
     });
   }
-  if (state.shot === 'dossier') {
+  if (state.shot === 'dossier' || state.shot === 'proof') {
     $$('details.coding', drawer).forEach((d) => { d.open = true; });
     $('.dossier-side', $('#boardPanel'))?.remove();
     $('#boardPanel').insertAdjacentHTML('beforeend', `<div class="dossier-side"><div class="dossier-comps"><h4>nearest priced comparables — refit without themselves</h4>${compTable(row)}</div><div class="dossier-calib">${calibHtml()}</div></div>`);
@@ -887,5 +887,7 @@ initControls();
 renderBoard();
 if (state.detail) openDetail(state.detail, true);
 if (state.shot) document.body.classList.add('shot-' + state.shot);
+if (state.shot === 'proof') document.body.classList.add('shot-detail');
+if (state.shot === 'farmproof') document.body.classList.add('shot-plan');
 
 })();
