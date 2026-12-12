@@ -212,7 +212,7 @@ function renderAccounting() {
     ['Ranked · watchlist', a.rankedWatchlist, '#d99a24'],
     ['Ranked · off-list', a.rankedOffList, '#b87920'],
     ['Ranked · early', a.rankedEarly, '#e2b65f'],
-    ['Token · clean comp', a.pricedComparable, '#3d8bd1'],
+    ['Token · rows in clean economies', a.pricedComparable, '#3d8bd1'],
     ['Token · outside court', a.tokenNoUsableComp, '#24466a'],
     ['Out · bridge', a.outBridge, '#7a4a28'],
     ['Out · liquid staking', a.outLiquidStaking, '#c05c38'],

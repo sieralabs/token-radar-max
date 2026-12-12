@@ -33,6 +33,9 @@ export interface SnapshotProtocol {
   listed_at: string | null;
   gecko_id: string | null;
   symbol: string | null;
+  // Synthetic token-economy rows carry the number of raw token rows merged
+  // into them so the accounting strip never mixes raw-row and economy units.
+  member_count?: number;
 }
 
 export interface Snapshot {
@@ -522,6 +525,7 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
       listed_at: members.map((p) => p.listed_at).filter((x): x is string => x !== null).sort()[0] ?? null,
       gecko_id: primary.gecko_id,
       symbol: primary.symbol,
+      member_count: members.length,
     });
   }
   return out;
@@ -697,7 +701,7 @@ function farmSteps(row: Row, econ: FarmEconomics): string[] {
     `${profile.steps[1].charAt(0).toUpperCase()}${profile.steps[1].slice(1)}. Do not add outside leverage, and size the position so a normal market move cannot force liquidation or exit; the main identified risk here is ${profile.risk}. Time: 10-15 minutes.`,
     `For ${econ.weeks} weeks, repeat one genuine interaction on ${row.p.name} each week: ${profile.steps[2]}. Budget about ${gas} per transaction and ${profile.weeklyMinutes} minutes a week.`,
     `Log evidence every week: transaction hashes, position balance, and any official points or account records shown by the app; check withdrawal liquidity and protocol risk signals. Cost: $0, inside the weekly minutes already budgeted.`,
-    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions inside the final weekly review. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
+    `Reassess after week 4 and week 8. Exit early if TVL falls 30% from the snapshot, withdrawals pause, a security incident appears, or the needed break-even airdrop share rises above 8%; otherwise unwind after the token event in two or three transactions inside the final weekly review, budgeting the matching $${econ.entrySlippage.toFixed(2)} exit spread or slippage already inside the round-trip cost. Total scenario cost before any reward: about ${fmtUsd(econ.costs)} and ${econ.hours.toFixed(1)} hours.`,
   ];
 }
 
@@ -983,8 +987,8 @@ export function buildRadar(snapshot: Snapshot) {
     rankedEarly: rows.filter((r) => !r.watchlist && !r.above_floor).length,
     liveToken: tokenRows.length,
     tokenComparable: allRows.filter((r) => isComparableToken(r.p)).length,
-    pricedComparable: valueCompRows.length,
-    tokenNoUsableComp: tokenRows.length - valueCompRows.length,
+    pricedComparable: valueCompRows.reduce((a, r) => a + (r.p.member_count ?? 1), 0),
+    tokenNoUsableComp: tokenRows.length - valueCompRows.reduce((a, r) => a + (r.p.member_count ?? 1), 0),
     setAside: allRows.length - rows.length - tokenRows.length,
     outBridge: exclusionCounts.bridge,
     outLiquidStaking: exclusionCounts.liquidStaking,
