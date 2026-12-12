@@ -439,7 +439,7 @@ function rangeHtml(row) {
   const curveImplied = rawLaunch * row.token_odds;
   const curveText = curveImplied >= 1e6 ? '$' + nf0.format(curveImplied / 1e6) + 'M' : fmt.money(curveImplied);
   const capTag = rawLaunch > row.launch_value_usd * 1.01 ? `cap · curve ${curveText} · ` : '';
-  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}uncapped 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
+  return `<div class="rangebox" title="white tick: uncapped curve center; navy tick: capped decision point"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">${capTag}50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><em style="left:${curvePoint}%"></em><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -456,7 +456,7 @@ function rowHtml(row) {
     <td class="num"><span class="odds">${fmt.pct(row.token_odds, 0)}</span><div class="oddbar"><i style="width:${row.token_odds * 100}%"></i></div></td>
     <td class="num">${fmt.money(row.launch_value_usd)}</td>
     <td>${rangeHtml(row)}</td>
-    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net <span class="nowrap">${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span>BE drop ${fmt.pct(e.breakevenDropShare, 1)}</div></td>
+    <td class="num"><span class="verdict ${e.verdict}">${e.verdict}</span><div class="netline">net <span class="nowrap">${fmt.money(e.net)} · ${e.netPerHour >= 0 ? '+' : ''}${fmt.money(e.netPerHour)}/h</span><br><span class="netsep"> · </span><span class="nowrap">BE drop ${fmt.pct(e.breakevenDropShare, 1)}</span></div></td>
   </tr>`;
 }
 
