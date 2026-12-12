@@ -159,7 +159,7 @@ h1{font-size:42px;line-height:1;margin:4px 0 0;letter-spacing:-.045em}h1 span{co
 .shot-cover.has-detail .cover-econ b{color:#1c5c46}
 /* cover with an open detail: the drawer becomes a right-hand column beside
    the board — the real detail DOM, just laid out for the capture. */
-.shot-cover.has-detail .detail{display:block;position:fixed;top:51%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:6px 8px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
+.shot-cover.has-detail .detail{display:block;position:fixed;top:47.5%;left:auto;right:10px;bottom:8px;width:calc(31% - 14px);transform:none;border-radius:14px;padding:6px 8px;box-shadow:0 10px 30px rgba(20,25,18,.28)}
 .shot-cover.has-detail .board-panel{width:69%}
 .shot-cover.has-detail .board-wrap{overflow:hidden}
 .shot-cover.has-detail .detail h2{font-size:16px;margin-bottom:0;white-space:nowrap}

@@ -242,7 +242,7 @@ function renderFittedEquation() {
   }
   if (catCount) terms.push(`+ shrunk category effects (Σβ·1[cat], ${catCount} levels)`);
   if (famCount) terms.push(`+ shrunk family effects (${famCount} levels)`);
-  el.innerHTML = `Fitted conditional log10 cap = <code>${esc(terms.join(' '))}</code>, capped at the clean-comps 85th percentile; then multiplied by launch odds.`;
+  el.innerHTML = `fitted log10 cap = <code>${esc(terms.join(' '))}</code> (p85 cap)`;
 }
 
 function renderAccounting() {
@@ -339,7 +339,7 @@ function renderValidation() {
   const us = v.untrimmedSensitivity;
   const noteCard = ([title, body]) => `<div class="note-card"><b>${esc(title)}</b><span>${body}</span></div>`;
   $('#valueNotes').innerHTML = [
-    ['court', 'Collision-safe token economies with a positive cap; rows below the documented fixed 4% cap/TVL liquid-comp floor are excluded from the comparable court.'],
+    ['court', 'Collision-safe token economies with a positive cap; rows below the documented fixed 4% cap/TVL liquid-comp floor are excluded from the comparable court. The ranked product is an odds-weighted liquid-launch upside score, not a risk-neutral expectation over illiquid or no-token outcomes; untrimmed sensitivity stays printed beside it.'],
     ['selection', 'Every remaining term is tried against the selected set; it stays only when deterministic ten-fold, fixed-origin walk-forward, and rolling-origin validation all improve. Dummy vocabularies are reselected inside each training split.'],
     ['range construction', 'Empirical residual bands around the uncapped fitted curve, not decorative ±20% bars. White tick = uncapped curve center; navy tick = capped decision point; exact endpoints are printed.'],
     ['p85 guard', 'The clean-comps p85 ceiling is a no-extrapolation guard outside validation scores. Where it binds, ordering is intentionally mostly odds ordering; it applies only to the point estimate.'],
@@ -842,19 +842,19 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['verdict', `<span class="verdict ${e.verdict}">${e.verdict}</span>`],
       ['net after costs', fmt.money2(e.net)],
       ['net / hour', fmt.money2(e.netPerHour)],
-      ['expected capture', fmt.money2(e.expectedCapture)],
+      ['scenario capture', fmt.money2(e.expectedCapture)],
       ['total costs', fmt.money2(e.costs)],
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['effective farming TVL', fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))],
-    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop, then a crowd multiplier of ×${fmt.fixed(e.crowdMultiplier ?? 1, 2)} scales the competing denominator (base +25%, plus 60% per 100pp of positive 7d growth) to ${fmt.money(e.effectiveFarmingTvl ?? (e.position / e.userShare))}. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money2(e.fees)], ['round-trip slippage', fmt.money2(e.slippage)],
       ['carry (4%/y)', fmt.money2(e.carry)], ['total cost', fmt.money2(e.costs)],
       ['time', `${fmt.fixed(e.hours, 1)}h`],
-    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} expected capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div><p class="note plan-note">Scenario dials reprice the dollars, weeks and hours in these steps; the base print matches the evidence exactly.</p>${scenarioSteps(row, e).map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    ].map(([l, v]) => `<div><span>${l}</span><b>${v}</b></div>`).join('')}</div><div class="net-equation plan-net ${e.verdict}"><b>${fmt.money2(e.expectedCapture)} scenario capture − ${fmt.money2(e.costs)} costs = ${fmt.money2(e.net)} net · ${fmt.money2(e.netPerHour)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test ${fmt.money2(e.netPerHour)}/h vs $80/h.</span></div><p class="note plan-note">Scenario dials reprice the dollars, weeks and hours in these steps; the base print matches the evidence exactly.</p>${scenarioSteps(row, e).map((s, i) => `<div class="farmstep"><i>${i + 1}</i><span>${esc(s)}</span></div>`).join('')}</div>
     <div class="detail-section" data-section="comps"><h4>nearest priced comparables</h4>${compTable(row)}</div>
-    <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the 8% base scenario after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
+    <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above the fixed 8% risk ceiling after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>
     <div class="detail-section" data-section="validation"><h4>model validation — audit</h4>${validationSummaryHtml()}${detailTournamentsHtml()}</div>`;
 
   const drawer = $('#detail');

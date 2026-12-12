@@ -649,7 +649,10 @@ function consolidateTokenEconomies(protocols: SnapshotProtocol[]): SnapshotProto
       slug: `token-family-${ident}`,
       name: members.length > 1 ? `${primary.name} token economy` : primary.name,
       category: primary.category,
-      chains: [...new Set(members.flatMap((p) => p.chains))].sort(),
+      // Keep the deployment-span schema aligned with single-row pre-token
+      // prediction rows; using the union of merged members would train a
+      // different feature than the one applied at inference.
+      chains: primary.chains,
       tvl_usd: members.reduce((a, p) => a + p.tvl_usd, 0),
       change_7d: den > 0 ? num / den : null,
       mcap_usd: cap > 0 ? cap : null,
