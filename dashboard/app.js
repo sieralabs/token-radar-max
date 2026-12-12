@@ -380,7 +380,7 @@ function renderValidation() {
     ['term hygiene', `The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts from each pre-cutoff training prefix plus the same excluded-row background listed by that cutoff; random folds retain the sealed-snapshot transductive input. A parallel strict stress test excludes held-out strict-peer outcomes but keeps that deployment-visible background (Brier ${fmt.fixed(o.metrics.strictSiblingBrier, 3)} versus primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}). Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.`],
     ['rank uncertainty', 'Ranks use central-90% paired bootstrap intervals.'],
     ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${signedFixed(o.chainAblation.meanImprovement, 4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
-    ['fold-seed audit', `Across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`],
+    ['fold-seed audit', `Across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${signedFixed(sn.placeboMeanAdvantage, 4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`],
   ].map(noteCard).join('');
 }
 
@@ -403,7 +403,7 @@ function validationSummaryHtml() {
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · ${fmt.mult(v.metrics.rolling)} rolling · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
     ['strict sibling stress', `${fmt.fixed(o.metrics.strictSiblingBrier, 3)} Brier`, `held-out peers excluded · AUC ${fmt.fixed(o.metrics.strictSiblingAuc, 3)}`],
-    ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
+    ['placebo audit', `${signedFixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
     ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
   return `<table class="validation-summary"><thead><tr><th>validation snapshot</th><th class="num">primary</th><th class="num">held-out / audit</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
@@ -850,7 +850,7 @@ function openDetail(slug, keepSection = false) {
   const vc = R.evidence.value.coefficients;
   const oc = R.evidence.odds.coefficients;
   const growth = row.change_7d == null ? 'not reported' : row.change_7d.toFixed(2) + '%';
-  const growthDisplay = row.change_7d == null ? 'not reported' : `<span class="${row.change_7d >= 0 ? 'delta-up' : 'delta-down'}">${row.change_7d >= 0 ? '+' : ''}${row.change_7d.toFixed(2)}%</span>`;
+  const growthDisplay = row.change_7d == null ? 'not reported' : `<span class="${row.change_7d >= 0 ? 'delta-up' : 'delta-down'}">${signedFixed(row.change_7d)}%</span>`;
   const age = row.formula.age_days == null ? 'unknown' : row.formula.age_days + 'd';
   const vAudit = row.formula.features ? auditSum(row, vc) : null;
   const oAudit = row.formula.features ? auditSum(row, oc) : null;
