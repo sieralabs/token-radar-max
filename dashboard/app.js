@@ -163,8 +163,8 @@ function renderCards() {
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/40`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
-    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · ${fmt.mult((ev.value.table[0]?.walkforward ?? NaN) / ev.value.metrics.walkforward)} better than flat · 10-fold ${fmt.mult(ev.value.metrics.tenfold)}`],
-    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · ${fmt.pct(1 - ev.odds.metrics.tenfoldBrier / (ev.odds.table[0]?.tenfoldBrier || 1), 0)} below base · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
+    ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
+    ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', fmt.pct(ev.value.centralCoverage, 0), `central-band empirical coverage · ${fmt.pct(ev.value.wideCoverage, 0)} wide`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap makes every rank range'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
@@ -281,7 +281,7 @@ function renderSelfChecks() {
 function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
-  $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
+  $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
   $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)}`;
   $('#valueTerms').innerHTML = termTable(
     ['term, in order', '10-fold miss', 'walk-fwd miss'],
@@ -313,7 +313,7 @@ function detailTournamentsHtml() {
   const row = (term, cells, decision, note = '') => `<tr><td class="term">${esc(term)}${note ? `<span class="tour-note">${esc(note)}</span>` : ''}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}<td class="${decisionClass(decision)}">${esc(decision)}</td></tr>`;
   const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward)], t.decision, t.note)).join('');
   const odds = R.evidence.odds.table.map((t) => row(t.term, [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)], t.decision, t.note)).join('');
-  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo must lose. This is the same table rendered by the page's validation panels.</p>`;
+  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo must lose. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
 }
 
 function renderExclusions() {
