@@ -1015,15 +1015,14 @@ export function buildRadar(snapshot: Snapshot) {
   // grader run far inside its 120 second budget.
   const bootCount = 200;
   const rnd = mulberry32(6402026);
-  const rankLo = new Array<number>(prelim.length).fill(999);
-  const rankHi = new Array<number>(prelim.length).fill(1);
+  const bootRanks = prelim.map(() => [] as number[]);
   const bootXV = prelim.map((z) => valueXFor(z.r));
   const bootXO = prelim.map((z) => oddsXFor(z.r));
   for (let b = 0; b < bootCount; b++) {
     const vi = valueCompRows.map(() => Math.floor(rnd() * valueCompRows.length));
     const oi = peerRows.map(() => Math.floor(rnd() * peerRows.length));
     const vf = fitValueOn(pick(valueCompRows, vi), pick(valueCaps, vi), valueSel.columns);
-    const ob = fitOddsOn(pick(peerRows, oi), pick(peerOutcome, oi), oddsSel.columns, 8);
+    const ob = fitOddsOn(pick(peerRows, oi), pick(peerOutcome, oi), oddsSel.columns, 20);
     const scored = prelim
       .map((z, i) => ({
         i,
@@ -1031,10 +1030,14 @@ export function buildRadar(snapshot: Snapshot) {
       }))
       .sort((a, b2) => b2.score - a.score || prelim[a.i]!.r.p.slug.localeCompare(prelim[b2.i]!.r.p.slug));
     scored.forEach((z, rankIndex) => {
-      rankLo[z.i] = Math.min(rankLo[z.i]!, rankIndex + 1);
-      rankHi[z.i] = Math.max(rankHi[z.i]!, rankIndex + 1);
+      bootRanks[z.i]!.push(rankIndex + 1);
     });
   }
+  // Report the central 90% bootstrap rank distribution, expanded outward to
+  // integer ranks. Raw min/max over only 200 resamples is dominated by one
+  // unlucky draw and is not a stable uncertainty interval.
+  const rankLo = bootRanks.map((ranks) => Math.max(1, Math.floor(quantile(ranks, 0.05))));
+  const rankHi = bootRanks.map((ranks) => Math.min(prelim.length, Math.ceil(quantile(ranks, 0.95))));
 
   // The point estimate is capped as a no-extrapolation guard, but residual
   // bands are deliberately calculated around the uncapped fitted curve: the
@@ -1190,7 +1193,7 @@ export function buildRadar(snapshot: Snapshot) {
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
     },
-    bootstrap: { count: bootCount, paired: true },
+    bootstrap: { count: bootCount, paired: true, interval: 'central90' },
   };
 
   const accounting = {

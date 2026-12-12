@@ -206,7 +206,7 @@ function renderCards() {
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
-    ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap makes every rank range'],
+    ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
   ];
   $('#cards').innerHTML = cards
@@ -251,7 +251,7 @@ function renderAccounting() {
   const parts = [
     ['Ranked · watchlist', a.rankedWatchlist, '#d99a24'],
     ['Ranked · off-list', a.rankedOffList, '#b87920'],
-    ['Ranked · early', a.rankedEarly, '#e2b65f'],
+    ['Ranked · below floor', a.rankedEarly, '#e2b65f'],
     ['Token · rows in clean economies', a.pricedComparable, '#3d8bd1'],
     ['Token · outside court', a.tokenNoUsableComp, '#24466a'],
     ['Out · bridge', a.outBridge, '#7a4a28'],
@@ -269,7 +269,7 @@ function renderAccounting() {
   const offNames = rows.filter((r) => !r.watchlist && r.above_floor).slice(0, 8).map((r) => r.name);
   const more = a.rankedOffList > 8 ? ` and ${a.rankedOffList - 8} more` : '';
   $('#offlistNote').textContent =
-    `Ranked but not on the watchlist: ${a.rankedOffList} off-list rows above the floor (${offNames.join(', ')}${more}) + ${a.rankedEarly} early rows below it — same curve, same court, no parent protocol quietly priced as pre-token.`;
+    `Ranked but not on the watchlist: ${a.rankedOffList} off-list rows above the floor (${offNames.join(', ')}${more}) + ${a.rankedEarly} below-floor rows below it — same curve, same court, no parent protocol quietly priced as pre-token.`;
 
   // Integrity strips: proof the exclusions and SKIP verdicts are real, not
   // hidden — largest set-aside rows and the worst current farm economics.
@@ -417,7 +417,7 @@ function badgeHtml(row) {
     ? '<span class="badge watch">watchlist</span>'
     : row.above_floor
       ? '<span class="badge off">off-list</span>'
-      : '<span class="badge early">early</span>';
+      : '<span class="badge early">below-floor</span>';
 }
 
 function rangeHtml(row) {
@@ -444,7 +444,7 @@ function rowHtml(row) {
   const deltaClass = delta == null ? '' : delta >= 0 ? 'delta-up' : 'delta-down';
   const deltaText = delta == null ? '—' : (delta >= 0 ? '+' : '') + delta.toFixed(1) + '%';
   return `<tr data-slug="${esc(row.slug)}" tabindex="0">
-    <td><span class="rankcell">${row.rank}</span><span class="rank-range">boot ${row.rank_lo}–${row.rank_hi}</span></td>
+    <td><span class="rankcell">${row.rank}</span><span class="rank-range">${row.rank_lo}–${row.rank_hi}</span></td>
     <td class="protocol"><b>${esc(row.name)}</b><span>${esc(row.category || 'uncategorized')} · ${esc(row.chains.slice(0, 3).join(', ') || 'chain n/a')}</span><div class="badges">${badgeHtml(row)}</div></td>
     <td class="num">${fmt.money(row.tvl_usd)}</td>
     <td class="num ${deltaClass}">${deltaText}</td>
@@ -792,9 +792,9 @@ function openDetail(slug, keepSection = false) {
   const farmLead = bestFarm?.slug === row.slug ? ' · highest-ranked FARM' : '';
 
   $('#detail').innerHTML = `<button class="close">close</button>
-    <div class="eyebrow">rank ${row.rank} · bootstrap ${row.rank_lo}–${row.rank_hi}${farmLead}</div>
+    <div class="eyebrow">rank ${row.rank} · bootstrap p5–p95 ${row.rank_lo}–${row.rank_hi}${farmLead}</div>
     <h2>${esc(row.name)}</h2>
-    <div class="detail-sub">${esc(row.slug)} · ${esc(row.category || 'uncategorized')} · ${esc(row.chains.join(', ') || 'chain n/a')} · ${row.watchlist ? 'watchlist' : 'off-watchlist'}</div>
+    <div class="detail-sub">${esc(row.slug)} · ${esc(row.category || 'uncategorized')} · ${esc(row.chains.join(', ') || 'chain n/a')} · ${row.watchlist ? 'watchlist' : row.above_floor ? 'off-list' : 'below-floor off-watchlist'}</div>
     ${detailGrid([
       ['implied value', fmt.money(row.implied_value_usd)],
       ['if token launches', fmt.money(row.launch_value_usd)],
@@ -817,8 +817,8 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['launch central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['implied central 50%', `${fmt.money(row.implied_p25_usd)}–${fmt.money(row.implied_p75_usd)}`],
       ['launch wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
-      ['bootstrap rank', `${row.rank_lo}–${row.rank_hi}`],
-    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range comes from ${R.evidence.bootstrap.count} paired value/odds refits.</p></div>
+      ['bootstrap rank p5–p95', `${row.rank_lo}–${row.rank_hi}`],
+    ])}<p class="note">Launch bands are empirical residual intervals around the uncapped fitted curve, before applying the p85 ceiling to the point estimate; the implied band scales them by token odds. Rank range is the central 90% (p5–p95) across ${R.evidence.bootstrap.count} paired value/odds refits, not raw min/max.</p></div>
     <div class="detail-section" data-section="economics"><h4>farm economics under current scenario</h4>${detailGrid([
       ['verdict', e.verdict],
       ['net after costs', fmt.money2(e.net)],

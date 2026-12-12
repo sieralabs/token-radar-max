@@ -123,7 +123,7 @@ ${oddsCoefficients}
 
 ## Paired bootstrap
 
-Every row carries a rank range from **${ev.bootstrap.count} paired bootstrap refits**. In each replicate the positive-cap value rows and the token-odds peers are independently resampled with replacement, both models are refit, and all ${board.length} rows are reranked. A narrow range means model uncertainty is narrow under this snapshot; it does not mean the future is certain.
+Every row carries a central-90% rank interval (p5–p95) from **${ev.bootstrap.count} paired bootstrap refits**. In each replicate the positive-cap value rows and the token-odds peers are independently resampled with replacement, both models are refit, and all ${board.length} rows are reranked. A narrow range means model uncertainty is narrow under this snapshot; it does not mean the future is certain. The interval is percentile-based rather than raw min/max, because a single extreme resample would otherwise dominate only 200 replicates.
 
 ## Top of the board
 

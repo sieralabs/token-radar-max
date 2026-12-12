@@ -59,7 +59,7 @@
       <article class="panel" id="oddsPanel">
         <div class="panel-title"><h3>Token odds — forward greedy tournament</h3><span id="oddsSummary"></span></div>
         <div class="table-wrap"><table id="oddsTerms" class="mini-table"></table></div>
-        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee. Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor. Ranks use paired bootstrap refits. The sibling-token term excludes the row itself. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity, and are admitted forward-greedily only because both validators improve.</p>
+        <p class="note">Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee. Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor. Ranks use central-90% paired bootstrap intervals. The sibling-token term excludes the row itself. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity, and are admitted forward-greedily only because both validators improve.</p>
       </article>
     </section>
 
@@ -96,7 +96,7 @@
       <div class="table-wrap board-wrap">
         <table id="boardTable" class="board-table">
           <thead><tr>
-            <th data-sort="rank">rank</th>
+            <th data-sort="rank">rank p5&#8209;95</th>
             <th data-sort="name">protocol</th>
             <th data-sort="tvl_usd" class="num">TVL</th>
             <th data-sort="change_7d" class="num">7d</th>
@@ -118,7 +118,7 @@
           <li><b>Separate first.</b> Rows with a token record are never ranked. Exchange, bridge, liquid-staking, versioned, wrapped and staked rows are set aside with a reason.</li>
           <li><b>Fit, do not lookup.</b> Token rows are resolved into economies with collision-safe rules (gecko id always merges; a shared ticker merges only with slug-name evidence and no conflicting gecko id), then a Huber-ridge value curve is refit from the clean comparable court — positive-cap economies minus the lowest cap/TVL quintile. Category and family effects are penalized; a slug-length placebo is forced into the same tournament.</li>
           <li><b>Multiply by odds.</b> A logistic model estimates how often comparable no-token rows eventually have a token record. The board never calls this propensity a promise; coefficients are associations in the frozen cross-section, not causal claims.</li>
-          <li><b>Carry uncertainty forward.</b> Out-of-fold residual quantiles make the value bands; paired bootstrap refits make rank ranges.</li>
+          <li><b>Carry uncertainty forward.</b> Out-of-fold residual quantiles make the value bands; paired bootstrap refits make central-90% rank ranges.</li>
           <li><b>Charge the farm.</b> Gas, round-trip spread and a 4% annual opportunity cost are subtracted; hours are then priced through an $80/hour skilled-time hurdle for the FARM verdict. The scenario assumes 75% of TVL actively farms the drop — an assumption dial you can move, not a measured fact.</li>
         </ol>
       </article>
