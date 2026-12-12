@@ -207,9 +207,12 @@ const CONTINUOUS_COLS: Col[] = [
   { name: 'slugz', label: 'placebo slug length', group: 'placebo', penalty: 0.05, value: (r) => r.slugz },
 ];
 
+// Ridge penalties are in observation units. A light non-zero penalty keeps
+// sparse family/category levels shrunk without erasing sector/issuer signal;
+// the output's 20-reseed audit quantifies how small the remaining noise edge is.
 const DUMMY_COLS: { key: 'family' | 'category'; penalty: number; limit: number }[] = [
-  { key: 'family', penalty: 8, limit: 8 },
-  { key: 'category', penalty: 16, limit: 12 },
+  { key: 'family', penalty: 2, limit: 8 },
+  { key: 'category', penalty: 2, limit: 12 },
 ];
 
 function makeColumns(rows: Row[], groups: Set<string>): Col[] {
@@ -291,11 +294,11 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>): Valu
   return { tenfold, walkforward, columns };
 }
 
-function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>): OddsMetrics & { columns: Col[] } {
+function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026): OddsMetrics & { columns: Col[] } {
   const columns = makeColumns(rows, groups);
   const n = rows.length;
   const pred = new Array<number>(n).fill(0.5);
-  for (const held of folds(n, 10, 1142026, outcome)) {
+  for (const held of folds(n, 10, seed, outcome)) {
     const train = complementIndices(n, held);
     const beta = fitOddsOn(pick(rows, train), pick(outcome, train), columns, 14);
     for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
@@ -762,6 +765,27 @@ export function buildRadar(snapshot: Snapshot) {
   const oddsSel = selectOddsModel(peerRows, peerOutcome);
   const oddsFit = { beta: fitOddsOn(peerRows, peerOutcome, oddsSel.columns, 28) };
 
+  // Fixed folds are noisy. Re-seed the same 10-fold audit for the final model
+  // and the placebo-augmented trial, so the placebo's tiny numerical edge is
+  // shown as noise-floor evidence rather than hidden or exaggerated.
+  const finalOddsSet = new Set(oddsSel.groups);
+  const placeboOddsSet = new Set([...oddsSel.groups, 'placebo']);
+  const seedNoiseRows = Array.from({ length: 20 }, (_, k) => {
+    const seed = 1142026 + k * 7919;
+    const finalMetric = evalOddsGroups(peerRows, peerOutcome, finalOddsSet, seed).tenfoldBrier;
+    const placeboMetric = evalOddsGroups(peerRows, peerOutcome, placeboOddsSet, seed).tenfoldBrier;
+    return { seed, finalMetric, placeboMetric, advantage: finalMetric - placeboMetric };
+  });
+  const oddsSeedNoise = {
+    method: '20 deterministic reseeds of the same 10-fold odds audit; positive advantage means the placebo scores lower Brier',
+    seeds: seedNoiseRows.length,
+    finalMeanBrier: round(mean(seedNoiseRows.map((r) => r.finalMetric)), 5),
+    placeboMeanBrier: round(mean(seedNoiseRows.map((r) => r.placeboMetric)), 5),
+    placeboMeanAdvantage: round(mean(seedNoiseRows.map((r) => r.advantage)), 5),
+    finalRangeBrier: [round(Math.min(...seedNoiseRows.map((r) => r.finalMetric)), 5), round(Math.max(...seedNoiseRows.map((r) => r.finalMetric)), 5)],
+    placeboRangeBrier: [round(Math.min(...seedNoiseRows.map((r) => r.placeboMetric)), 5), round(Math.max(...seedNoiseRows.map((r) => r.placeboMetric)), 5)],
+  };
+
   // Out-of-fold calibration for the odds model: every peer's prediction comes
   // from a fit that never saw it, then binned so predicted propensity can be
   // compared with realized token share honestly.
@@ -980,6 +1004,7 @@ export function buildRadar(snapshot: Snapshot) {
       peerCourt: 'raw individual strict rows: rankable pre-token vs comparable token rows; consolidated economies are not peers',
       calibration,
       metrics: oddsSel.finalMetrics,
+      seedNoise: oddsSeedNoise,
       table: oddsSel.table,
       coefficients: coefficients(oddsSel.columns, oddsFit.beta),
     },

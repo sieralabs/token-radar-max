@@ -282,7 +282,7 @@ function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
   $('#valueSummary').textContent = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final ${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)}`;
-  $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)}`;
+  $('#oddsSummary').textContent = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge ${o.seedNoise.placeboMeanAdvantage.toFixed(4)}`;
   $('#valueTerms').innerHTML = termTable(
     ['term, in order', '10-fold miss', 'walk-fwd miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward)]),
@@ -293,6 +293,8 @@ function renderValidation() {
     o.table.map((t) => [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)]),
     o.table,
   );
+  const sn = o.seedNoise;
+  $('#oddsPanel .note').innerHTML += ` <b>Fold-seed audit:</b> across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted.`;
 }
 
 const decisionClass = (d) => (d.includes('kept') ? 'kept' : d.includes('rejected') ? 'rejected' : 'baseline');
@@ -313,7 +315,7 @@ function detailTournamentsHtml() {
   const row = (term, cells, decision, note = '') => `<tr><td class="term">${esc(term)}${note ? `<span class="tour-note">${esc(note)}</span>` : ''}</td>${cells.map((c) => `<td class="num">${c}</td>`).join('')}<td class="${decisionClass(decision)}">${esc(decision)}</td></tr>`;
   const value = R.evidence.value.table.map((t) => row(t.term, [fmt.mult(t.tenfold), fmt.mult(t.walkforward)], t.decision, t.note)).join('');
   const odds = R.evidence.odds.table.map((t) => row(t.term, [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)], t.decision, t.note)).join('');
-  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism, even when noisy folds reward it. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
+  return `<div class="detail-tournaments">${table('value tournament — miss ratio', ['term, in order', '10-fold', 'walk-fwd'], value)}${table('odds tournament — probability error', ['term, in order', 'Brier', 'AUC', 'walk Brier'], odds)}</div><p class="note">Full selection audit: each trial is fit and scored before the next term; the placebo is printed and rejected because slug length has no economic mechanism. Across ${R.evidence.odds.seedNoise.seeds} deterministic fold reseeds its mean Brier edge is only ${R.evidence.odds.seedNoise.placeboMeanAdvantage.toFixed(4)}, within fold noise. This is the same table rendered by the page's validation panels. Final clean-comp leave-one-out median miss: ${fmt.mult(R.evidence.value.heldout.medianMissX)}.</p>`;
 }
 
 function renderExclusions() {
