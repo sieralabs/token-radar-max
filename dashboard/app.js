@@ -334,8 +334,11 @@ function renderSelfChecks() {
 function renderValidation() {
   const v = R.evidence.value;
   const o = R.evidence.odds;
-  $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)} / ${fmt.mult(v.metrics.rolling)}</span>`;
-  $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
+  const optionalTrials = (table) => table.filter((t) => t.note === 'trial vs final model' || (t.note || '').startsWith('forward greedy'));
+  const vOpt = optionalTrials(v.table);
+  const oOpt = optionalTrials(o.table);
+  $('#valueSummary').innerHTML = `${v.cleanComps} clean comps of ${v.rawPositiveComps} positive-cap economies · LOO ${fmt.mult(v.heldout.medianMissX)} · final <span class="nowrap">${fmt.mult(v.metrics.tenfold)} / ${fmt.mult(v.metrics.walkforward)} / ${fmt.mult(v.metrics.rolling)}</span> · ${vOpt.filter((t) => t.decision === 'kept').length}/${vOpt.length} terms survive`;
+  $('#oddsSummary').innerHTML = `${o.rows} raw peers, ${o.positives} tokened · Brier ${o.metrics.tenfoldBrier.toFixed(3)} · AUC ${o.metrics.tenfoldAuc.toFixed(3)} · ${oOpt.filter((t) => t.decision === 'kept').length}/${oOpt.length} terms survive · placebo noise edge <span class="nowrap">${o.seedNoise.placeboMeanAdvantage.toFixed(4)}</span>`;
   $('#valueTerms').innerHTML = termTable(
     ['term / tournament row', '10-fold miss', 'walk-fwd miss', 'rolling miss'],
     v.table.map((t) => [fmt.mult(t.tenfold), fmt.mult(t.walkforward), fmt.mult(t.rolling)]),
