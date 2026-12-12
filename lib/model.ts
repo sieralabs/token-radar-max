@@ -958,8 +958,8 @@ export function buildRadar(snapshot: Snapshot) {
 
   // Nearest comparable token economies by TVL distance, with a modest pull
   // toward same-category and same-family comps. Each comp also carries its
-  // leave-one-out prediction: the final model refit on every clean comp
-  // except that row itself.
+  // uncapped leave-one-out prediction: the final model refit on every
+  // clean comp except that row itself, matching the validation metrics.
   const looBySlug = new Map(valueCompRows.map((c, i) => [c.p.slug, i]));
   const nearestCompsFor = (r: Row) => valueCompRows
     .map((c) => ({ c, d: Math.abs(c.ltv - r.ltv) + (c.category === r.category ? -0.35 : 0) + (c.family === r.family ? -0.15 : 0) }))
@@ -967,7 +967,7 @@ export function buildRadar(snapshot: Snapshot) {
     .slice(0, 5)
     .map(({ c }) => {
       const i = looBySlug.get(c.p.slug)!;
-      const heldout = Math.min(capCeiling, 10 ** looPred[i]!);
+      const heldout = 10 ** looPred[i]!;
       return {
         slug: c.p.slug, name: c.p.name, category: c.p.category, tvl_usd: c.p.tvl_usd,
         mcap_usd: c.p.mcap_usd, cap_tvl: round(c.p.mcap_usd! / Math.max(1, c.p.tvl_usd), 4),

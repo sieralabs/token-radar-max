@@ -382,15 +382,19 @@ function badgeHtml(row) {
 }
 
 function rangeHtml(row) {
-  // The board column is implied value, so its central band is the launch-value
-  // residual band scaled by the same launch odds as the point estimate.
+  // The board column is the capped decision value, while the band is the
+  // uncapped fitted curve's residual interval scaled by the same odds. Mark
+  // capped rows inline so a point outside that curve band reads as the
+  // intended extrapolation guard rather than a broken interval.
   const lo = Math.max(1, row.implied_p25_usd);
   const hi = Math.max(lo, row.implied_p75_usd);
   const max = rangeScale;
   const l = Math.min(96, lo / max * 100);
   const w = Math.max(4, Math.min(98, hi / max * 100) - l);
   const m = Math.min(99, row.implied_value_usd / max * 100);
-  return `<div class="rangebox"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${fmt.money(row.launch_value_usd)} · odds-scaled 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><b style="left:${m}%"></b></div></div>`;
+  const rawLaunch = 10 ** row.formula.value_prediction_log10;
+  const capTag = rawLaunch > row.launch_value_usd * 1.01 ? 'cap ' : '';
+  return `<div class="rangebox"><span class="rangevalue">${fmt.money(row.implied_value_usd)}</span> <span class="rangelabel">launch ${capTag}${fmt.money(row.launch_value_usd)} · curve 50% ${fmt.money(lo)}–${fmt.money(hi)}</span><div class="rangebar"><i style="left:${l}%;width:${w}%"></i><b style="left:${m}%"></b></div></div>`;
 }
 
 function rowHtml(row) {
@@ -503,10 +507,10 @@ function compTable(row) {
     .map((c) => {
       const ratio = c.heldout_miss_x;
       const miss = ratio >= 1 ? `${ratio.toFixed(2)}× under` : `${(1 / ratio).toFixed(2)}× over`;
-      return `<tr title="held-out cap: this comp predicted by the model refit without itself; miss is the symmetric fold error with direction"><td>${esc(c.name)}<br><span style="color:var(--muted)">${esc(c.category || '')}</span></td><td>${fmt.money(c.tvl_usd)}</td><td>${fmt.money(c.mcap_usd)}</td><td>${fmt.money(c.heldout_usd)}</td><td>${miss}</td><td>${c.cap_tvl.toFixed(3)}×</td></tr>`;
+      return `<tr title="held-out curve: this comp predicted uncapped by the model refit without itself; miss is the symmetric fold error with direction"><td>${esc(c.name)}<br><span style="color:var(--muted)">${esc(c.category || '')}</span></td><td>${fmt.money(c.tvl_usd)}</td><td>${fmt.money(c.mcap_usd)}</td><td>${fmt.money(c.heldout_usd)}</td><td>${miss}</td><td>${c.cap_tvl.toFixed(3)}×</td></tr>`;
     })
     .join('');
-  return `<table class="comp-table"><thead><tr><th>nearest priced comp</th><th>TVL</th><th>cap</th><th>held-out cap</th><th>miss</th><th>cap/TVL</th></tr></thead><tbody>${body}</tbody></table><p class="note">Held-out: each comparable is predicted by the final model refit on the other ${R.evidence.value.cleanComps - 1} clean comps, never on itself. Court-wide held-out median miss ${fmt.mult(R.evidence.value.heldout.medianMissX)}; ${fmt.pct(R.evidence.value.heldout.within2xShare, 0)} of comps land within ×2.</p>`;
+  return `<table class="comp-table"><thead><tr><th>nearest priced comp</th><th>TVL</th><th>cap</th><th>held-out curve</th><th>miss</th><th>cap/TVL</th></tr></thead><tbody>${body}</tbody></table><p class="note">Held-out: each comparable is predicted uncapped by the final model refit on the other ${R.evidence.value.cleanComps - 1} clean comps, never on itself, matching the validation metrics. Court-wide held-out median miss ${fmt.mult(R.evidence.value.heldout.medianMissX)}; ${fmt.pct(R.evidence.value.heldout.within2xShare, 0)} of comps land within ×2.</p>`;
 }
 
 /** Net-after-costs matrix over drop share and position at current weeks/participation. */
@@ -756,7 +760,7 @@ function openDetail(slug, keepSection = false) {
       ['if token launches', fmt.money(row.launch_value_usd)],
       ['× launch odds', fmt.pct(row.token_odds, 1)],
       ['= implied value', fmt.money(row.implied_value_usd)],
-    ])}</div><div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} > 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
+    ])}</div><div class="cover-econ"><b>${e.verdict}</b> here: net ${fmt.money(e.net)} · ${fmt.money(e.netPerHour)}/h · BE ${fmt.pct(e.breakevenDropShare, 1)} ${e.breakevenDropShare <= 0.05 ? '≤' : '>'} 5% bar</div><details class="coding"><summary>raw linear sums &amp; feature coding</summary><div class="formula">${vAudit ? `value log10 = ${vAudit.parts.map(termText).join('')} = ${vSum.toFixed(4)}
 odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
