@@ -29,6 +29,13 @@ const nf1 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf1f = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
+function axisMoney(v) {
+  if (v >= 1e9) return `$${Math.round(v / 1e9)}B`;
+  if (v >= 1e6) return `$${Math.round(v / 1e6)}M`;
+  if (v >= 1e3) return `$${Math.round(v / 1e3)}K`;
+  return `$${Math.round(v)}`;
+}
+
 const fmt = {
   money(n) {
     if (!Number.isFinite(n)) return '—';
@@ -734,11 +741,11 @@ function scatterHtml(row, coefMap) {
   const dots = comps.map((c) => `<circle cx="${px(Math.log10(c.tvl_usd)).toFixed(1)}" cy="${py(Math.log10(c.mcap_usd)).toFixed(1)}" r="2.4" fill="#8a8570" fill-opacity="0.55"><title>${esc(c.name)} · ${fmt.money(c.tvl_usd)} TVL · ${fmt.money(c.mcap_usd)} cap</title></circle>`).join('');
   const ticks = [];
   for (let v = Math.ceil(x0); v <= Math.floor(x1); v++) {
-    ticks.push(`<text x="${px(v).toFixed(1)}" y="${H - 8}" font-size="8" fill="#8a8570" text-anchor="middle">${esc(fmt.money(10 ** v))}</text>`);
+    ticks.push(`<text x="${px(v).toFixed(1)}" y="${H - 8}" font-size="8" fill="#8a8570" text-anchor="middle">${esc(axisMoney(10 ** v))}</text>`);
     ticks.push(`<line x1="${px(v).toFixed(1)}" y1="${py(y0)}" x2="${px(v).toFixed(1)}" y2="${py(y0) - 3}" stroke="#c8bf9f"/>`);
   }
   for (let v = Math.ceil(y0); v <= Math.floor(y1); v++) {
-    ticks.push(`<text x="30" y="${(py(v) + 2.5).toFixed(1)}" font-size="8" fill="#8a8570" text-anchor="end">${esc(fmt.money(10 ** v))}</text>`);
+    ticks.push(`<text x="30" y="${(py(v) + 2.5).toFixed(1)}" font-size="8" fill="#8a8570" text-anchor="end">${esc(axisMoney(10 ** v))}</text>`);
     ticks.push(`<line x1="34" y1="${py(v).toFixed(1)}" x2="37" y2="${py(v).toFixed(1)}" stroke="#c8bf9f"/>`);
   }
   const cappedPoint = 10 ** row.formula.value_prediction_log10 > row.launch_value_usd * 1.01;
