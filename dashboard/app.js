@@ -81,6 +81,7 @@ function readState(params) {
     participation: num('participation', BASE.participation),
     detail: params.get('detail') || '',
     section: params.get('section') || '',
+    only: params.get('only') || '',
     shot: params.get('shot') || '',
   };
 }
@@ -100,6 +101,7 @@ function syncQuery() {
   if (state.participation !== BASE.participation) p.set('participation', String(state.participation));
   if (state.detail) p.set('detail', state.detail);
   if (state.detail && state.section) p.set('section', state.section);
+  if (state.detail && state.only) p.set('only', state.only);
   const qs = p.toString();
   history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
 }
@@ -712,7 +714,7 @@ odds logit = ${oAudit.parts.map(termText).join('')} = ${oSum.toFixed(4)}
 propensity = sigmoid(${oSum.toFixed(4)}) = ${fmt.pct(1 / (1 + Math.exp(-oSum)), 1)} (clamped to ${fmt.pct(row.token_odds, 1)})
 inputs: log10 TVL ${fmt.fixed(row.formula.log_tvl, 4)}, 7d growth ${growth}, age ${age}, chains ${row.formula.chain_count}` : `conditional value = min(cap ${fmt.money(row.formula.cap_ceiling_usd)}, 10^${fmt.fixed(row.formula.value_prediction_log10, 4)}) = ${fmt.money(row.launch_value_usd)}`}
 coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqrt(age/365) · ageLog=log10(age+30)−2.5 · chainz=log1p(chains)/log1p(5)−1 · ltvGrowth=(ltv×growth)/2 · flags 0–1 · slugz=(slug len−12)/10</div></details></div>
-    <div class="detail-section"><h4>value model on the comparable court</h4>${scatterHtml(row, vc)}<div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div>
+    <div class="detail-section" data-section="model"><h4>value model on the comparable court</h4><div class="model-evidence"><div class="scatter-wrap">${scatterHtml(row, vc)}</div><div class="cf-calib">${counterfactualHtml(row, vc, oc, oSum)}${calibHtml()}</div></div></div>
     <div class="detail-section" data-section="uncertainty"><h4>uncertainty, not false precision</h4>${detailGrid([
       ['central 50%', `${fmt.money(row.p25_usd)}–${fmt.money(row.p75_usd)}`],
       ['wide 90%', `${fmt.money(row.p10_usd)}–${fmt.money(row.p90_usd)}`],
@@ -727,7 +729,7 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
       ['break-even drop', fmt.pct(e.breakevenDropShare, 2)],
       ['capture share', (e.userShare * 100).toFixed(4) + '%'],
       ['TVL farming', state.participation + '%'],
-    ])}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
+    ])}${`<div class="net-equation"><b>${fmt.money(e.expectedCapture)} capture − ${fmt.money(e.costs)} costs = ${fmt.money(e.net)} net ÷ ${fmt.fixed(e.hours, 1)}h = $${fmt.fixed(e.netPerHour, 1)}/h</b><span>${e.verdict}: break-even ${fmt.pct(e.breakevenDropShare, 1)} vs 5% / 8% bars; wage test $${fmt.fixed(e.netPerHour, 1)}/h vs $80/h.</span></div>`}${sensitivity(row)}<p class="note">Scenario assumption, not a measured fact: ${state.participation}% of TVL actively farms the drop; faster growth attracts more of them. FARM requires break-even at ≤5% drop share and ≥$80/hour after costs.</p></div>
     <div class="detail-section" data-section="plan"><h4>costed farm plan</h4><div class="cost-strip">${[
       ['gas & fees', fmt.money(e.fees)], ['slippage', fmt.money(e.slippage)],
       ['carry (4%/y)', fmt.money(e.carry)], ['total cost', fmt.money(e.costs)],
@@ -737,6 +739,12 @@ coding: ltv=log10(TVL)−7 · growth decimal clamped [−0.8,1.2] · ageSqrt=sqr
     <div class="detail-section" data-section="risks"><h4>risk and reassessment triggers</h4><ul class="trigger-list"><li>TVL falls 30% below the snapshot print.</li><li>Withdrawals pause, the oracle/curator changes, or a security incident appears.</li><li>Break-even drop share rises above 10% after dilution or new fees.</li><li>Points or account accounting disappear; stop rather than adding fresh capital.</li></ul></div>`;
 
   const drawer = $('#detail');
+  if (state.only) {
+    const wanted = new Set(state.only.split(',').map((x) => x.trim()).filter(Boolean));
+    $$('.detail-section', drawer).forEach((sec) => {
+      sec.style.display = wanted.has(sec.dataset.section) ? '' : 'none';
+    });
+  }
   drawer.classList.add('open');
   document.body.classList.add('has-detail');
   const close = () => closeDetail();
