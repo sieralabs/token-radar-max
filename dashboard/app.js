@@ -218,7 +218,7 @@ function renderCards() {
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3) + ' Brier', `10-fold vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs ${ev.odds.table[0]?.walkBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
     ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap central 90% rank range; ceiling refit'],
-    ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
+    ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees, time and crowding`],
   ];
   $('#cards').innerHTML = cards
     .map(([label, big, small]) => `<article><div class="label">${esc(label)}</div><div class="big">${esc(big)}</div><div class="small">${esc(small)}</div></article>`)
@@ -370,7 +370,7 @@ function renderValidation() {
     ['estimand', 'Token odds answer “has a comparable protocol recorded a token yet?”, fitted on raw individual strict rows — not consolidated economies. They are propensity, not a guarantee.'],
     ['missing age', 'Undated rows use median-age imputation, cap at 75% central odds, and missingness is not a predictor.'],
     ['core ablation', `Dropping age/TVL/growth from the mechanistic core gives 10-fold/WF Brier ${o.coreAblations.map((a) => `${({ clock: 'age', size: 'TVL', growth: 'growth' })[a.id] || a.id} ${fmt.fixed(a.tenfoldBrier, 3)}/${fmt.fixed(a.walkBrier, 3)}`).join(' · ')} versus core ${fmt.fixed(oddsCore.tenfoldBrier, 3)}/${fmt.fixed(oddsCore.walkBrier, 3)}. Age carries most of the odds signal; TVL and growth are retained as required controls.`],
-    ['term hygiene', 'The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts only from each pre-cutoff training prefix; random folds retain the sealed-snapshot transductive input. Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.'],
+    ['term hygiene', `The sibling-token term excludes the row itself and is an as-of-snapshot input in this cross-sectional propensity model, not a hidden post-outcome value. The walk-forward audit recomputes sibling counts only from each pre-cutoff training prefix; random folds retain the sealed-snapshot transductive input. A parallel train-only-sibling stress test is printed (Brier ${fmt.fixed(o.metrics.strictSiblingBrier, 3)} versus primary ${fmt.fixed(o.metrics.tenfoldBrier, 3)}) as a conservative leakage guard. Caveat: it cannot distinguish a new token from an existing sibling token. Chain-ecosystem terms are strongly shrunk deployment-membership controls, not protocol identity.`],
     ['rank uncertainty', 'Ranks use central-90% paired bootstrap intervals.'],
     ['shrunk chain effects', `${chainEffects}. Seed ablation: mean Brier improvement ${o.chainAblation.meanImprovement >= 0 ? '+' : ''}${o.chainAblation.meanImprovement.toFixed(4)}, positive in ${o.chainAblation.positiveSeeds}/${o.chainAblation.seeds} reseeds.`],
     ['fold-seed audit', `Across ${sn.seeds} deterministic reseeds the placebo's mean Brier edge is ${sn.placeboMeanAdvantage >= 0 ? '+' : ''}${sn.placeboMeanAdvantage.toFixed(4)} (final ${sn.finalMeanBrier.toFixed(4)} vs placebo ${sn.placeboMeanBrier.toFixed(4)}, overlapping ranges); slug length is excluded because it has no economic mechanism, not because noisy fold order is trusted. The residual walk-forward gap is the accepted cost of excluding that non-mechanistic proxy.`],
@@ -395,6 +395,7 @@ function validationSummaryHtml() {
   const rowsHtml = [
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · ${fmt.mult(v.metrics.rolling)} rolling · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
+    ['strict sibling stress', `${fmt.fixed(o.metrics.strictSiblingBrier, 3)} Brier`, `train-fold counts · AUC ${fmt.fixed(o.metrics.strictSiblingAuc, 3)}`],
     ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
     ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');

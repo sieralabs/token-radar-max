@@ -282,7 +282,7 @@ const pick = <T>(arr: T[], idx: number[]): T[] => idx.map((i) => arr[i]!);
 // if the folds happen to like it.
 
 interface ValueMetrics { tenfold: number; walkforward: number; rolling: number }
-interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; temporalSiblingTrainTokens?: number; temporalSiblingRewrites?: number }
+interface OddsMetrics { tenfoldBrier: number; tenfoldAuc: number; walkBrier: number; walkAuc: number; strictSiblingBrier?: number; strictSiblingAuc?: number; temporalSiblingTrainTokens?: number; temporalSiblingRewrites?: number }
 
 const fitValueOn = (rows: Row[], caps: number[], columns: Col[]) =>
   huberFit(designMatrix(rows, columns), caps.map((v) => Math.log10(Math.max(1, v))), penaltiesOf(columns), 4);
@@ -364,11 +364,23 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   const finalColumns = makeColumns(rows, groups);
   const n = rows.length;
   const pred = new Array<number>(n).fill(0.5);
+  const strictPred = new Array<number>(n).fill(0.5);
   for (const held of folds(n, 10, seed, outcome)) {
     const train = complementIndices(n, held);
-    const columns = makeColumns(pick(rows, train), groups);
-    const beta = fitOddsOn(pick(rows, train), pick(outcome, train), columns, 14);
+    const trainRows = pick(rows, train);
+    const columns = makeColumns(trainRows, groups);
+    const beta = fitOddsOn(trainRows, pick(outcome, train), columns, 14);
     for (const i of held) pred[i] = oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta));
+
+    // Stress test: even inside random folds, recompute the sibling-token bit
+    // from the training fold alone. The primary odds audit remains the sealed-
+    // snapshot transductive input used at deployment; this parallel score is a
+    // conservative leakage guard rather than a replacement estimand.
+    const strictRows = rowsWithTrainSiblingCounts(rows, train);
+    const strictTrainRows = pick(strictRows, train);
+    const strictColumns = makeColumns(strictTrainRows, groups);
+    const strictBeta = fitOddsOn(strictTrainRows, pick(outcome, train), strictColumns, 14);
+    for (const i of held) strictPred[i] = oddsPrediction(strictRows[i]!, dot(rowVec(strictRows[i]!, strictColumns), strictBeta));
   }
   const dated = datedIndices(rows);
   let walkP: number[] = [];
@@ -391,6 +403,8 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   return {
     tenfoldBrier: brier(outcome, pred),
     tenfoldAuc: auc(outcome, pred),
+    strictSiblingBrier: brier(outcome, strictPred),
+    strictSiblingAuc: auc(outcome, strictPred),
     walkBrier: walkY.length ? brier(walkY, walkP) : NaN,
     walkAuc: walkY.length ? auc(walkY, walkP) : NaN,
     temporalSiblingTrainTokens,
@@ -516,6 +530,8 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
     tenfoldAuc: core.tenfoldAuc,
     walkBrier: core.walkBrier,
     walkAuc: core.walkAuc,
+    strictSiblingBrier: core.strictSiblingBrier,
+    strictSiblingAuc: core.strictSiblingAuc,
     temporalSiblingTrainTokens: core.temporalSiblingTrainTokens,
     temporalSiblingRewrites: core.temporalSiblingRewrites,
   };
@@ -558,6 +574,8 @@ function selectOddsModel(rows: Row[], outcome: number[]) {
           tenfoldAuc: trial.tenfoldAuc,
           walkBrier: trial.walkBrier,
           walkAuc: trial.walkAuc,
+          strictSiblingBrier: trial.strictSiblingBrier,
+          strictSiblingAuc: trial.strictSiblingAuc,
           temporalSiblingTrainTokens: trial.temporalSiblingTrainTokens,
           temporalSiblingRewrites: trial.temporalSiblingRewrites,
         };
