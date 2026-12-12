@@ -339,6 +339,26 @@ function evalValueGroups(rows: Row[], caps: number[], groups: Set<string>, seed 
   return { tenfold, walkforward, rolling, columns: finalColumns };
 }
 
+function rowsWithTrainSiblingCounts(rows: Row[], trainIdx: number[]): Row[] {
+  // Strict temporal validation for the sibling-token control: at a historical
+  // cutoff only token rows in the training prefix are observable. A test-row
+  // token is not subtracted because it was never in that training-only count;
+  // final live inference still uses the full sealed snapshot leave-self-out.
+  const trainSet = new Set(trainIdx);
+  const rootCounts = new Map<string, number>();
+  for (const i of trainIdx) {
+    const p = rows[i]!.p;
+    if (!isTokenRecorded(p)) continue;
+    const root = p.slug.split('-')[0]!;
+    rootCounts.set(root, (rootCounts.get(root) ?? 0) + 1);
+  }
+  return rows.map((r, i) => {
+    const root = r.p.slug.split('-')[0]!;
+    const own = trainSet.has(i) && isTokenRecorded(r.p) ? 1 : 0;
+    return { ...r, familyToken: (rootCounts.get(root) ?? 0) - own > 0 ? 1 : 0 };
+  });
+}
+
 function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, seed = 1142026): OddsMetrics & { columns: Col[] } {
   // Same nested-vocabulary rule as the value validation above.
   const finalColumns = makeColumns(rows, groups);
@@ -355,11 +375,13 @@ function evalOddsGroups(rows: Row[], outcome: number[], groups: Set<string>, see
   let walkY: number[] = [];
   if (dated.length >= 30) {
     const cut = Math.floor(dated.length * 0.7);
-    const trainRows = pick(rows, dated.slice(0, cut));
+    const trainIdx = dated.slice(0, cut);
+    const temporalRows = rowsWithTrainSiblingCounts(rows, trainIdx);
+    const trainRows = pick(temporalRows, trainIdx);
     const columns = makeColumns(trainRows, groups);
     const testIdx = dated.slice(cut);
-    const beta = fitOddsOn(trainRows, pick(outcome, dated.slice(0, cut)), columns, 14);
-    walkP = testIdx.map((i) => oddsPrediction(rows[i]!, dot(rowVec(rows[i]!, columns), beta)));
+    const beta = fitOddsOn(trainRows, pick(outcome, trainIdx), columns, 14);
+    walkP = testIdx.map((i) => oddsPrediction(temporalRows[i]!, dot(rowVec(temporalRows[i]!, columns), beta)));
     walkY = pick(outcome, testIdx);
   }
   return {
