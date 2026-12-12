@@ -690,7 +690,7 @@ const FARM_PROFILES: Record<string, FarmProfile> = {
   'Onchain Capital Allocator': {
     verb: 'allocate to a vault and rebalance lightly', setupMinutes: 25, weeklyMinutes: 7, setupActions: 2, weeklyActions: 1, spread: 0.0012,
     risk: 'manager discretion and withdrawal liquidity',
-    steps: ['allocate 90–95% of the reference position to the largest active vault or allocator product whose withdrawal terms fit the 12-week scenario; keep the rest liquid', 'keep the allocation through the full scenario rather than deposit-and-withdraw behaviour', 'review the manager’s reported allocation and exit liquidity; if the app offers a harvest, claim or rebalance action, execute one genuine action'],
+    steps: ['allocate 90–95% of the reference position to the largest active vault or allocator product whose withdrawal terms fit the 12-week scenario; keep the rest liquid', 'verify the receipt token or account position, read the withdrawal terms, and set a weekly review reminder while keeping the allocation in place', 'review the manager’s reported allocation and exit liquidity; if the app offers a harvest, claim or rebalance action, execute one genuine action'],
   },
   Chain: {
     verb: 'run genuine transactions and stake or use the chain', setupMinutes: 30, weeklyMinutes: 10, setupActions: 3, weeklyActions: 2, spread: 0.002,
@@ -846,6 +846,11 @@ export function buildRadar(snapshot: Snapshot) {
   const valueCompRows = byRatio.slice(dropCount);
   const valueCaps = valueCompRows.map((r) => r.p.mcap_usd!);
   const valueSel = selectValueModel(valueCompRows, valueCaps);
+  // Sensitivity, not a second hidden model: rerun the same forward-greedy
+  // tournament on the untrimmed positive-cap court so the cost of the
+  // documented low-ratio exclusion is visible rather than merely asserted.
+  const untrimmedCaps = byRatio.map((r) => r.p.mcap_usd!);
+  const untrimmedValueSel = selectValueModel(byRatio, untrimmedCaps);
   const valueFit = fitValueOn(valueCompRows, valueCaps, valueSel.columns);
 
   // Odds peer court: rankable pre-token rows versus raw individual
@@ -930,6 +935,71 @@ export function buildRadar(snapshot: Snapshot) {
   const rq = { p05: quantile(residuals, 0.05), p25: quantile(residuals, 0.25), p75: quantile(residuals, 0.75), p95: quantile(residuals, 0.95) };
   const centralHits = residuals.filter((r) => r >= rq.p25 && r <= rq.p75).length;
   const wideHits = residuals.filter((r) => r >= rq.p05 && r <= rq.p95).length;
+
+  // Nominal coverage of the final empirical quantiles on the same residuals
+  // is only a construction check. The useful test is nested: fit the curve
+  // and residual quantiles on each training fold, then ask whether the held
+  // out row falls inside that training-only band. A time-ordered split is
+  // reported as well; it is small, so it is evidence rather than a target.
+  let nestedCentralHits = 0;
+  let nestedWideHits = 0;
+  let nestedN = 0;
+  for (const held of folds(valueCompRows.length, 10, 20261114)) {
+    const train = complementIndices(valueCompRows.length, held);
+    const trainRows = pick(valueCompRows, train);
+    const trainCaps = pick(valueCaps, train);
+    const columns = makeColumns(trainRows, new Set(valueSel.groups));
+    const fit = fitValueOn(trainRows, trainCaps, columns);
+    const trainResiduals = trainRows.map((r, j) => Math.log10(trainCaps[j]!) - dot(rowVec(r, columns), fit.beta));
+    const q = {
+      p05: quantile(trainResiduals, 0.05), p25: quantile(trainResiduals, 0.25),
+      p75: quantile(trainResiduals, 0.75), p95: quantile(trainResiduals, 0.95),
+    };
+    for (const i of held) {
+      const pred = dot(rowVec(valueCompRows[i]!, columns), fit.beta);
+      const residual = Math.log10(valueCaps[i]!) - pred;
+      nestedCentralHits += residual >= q.p25 && residual <= q.p75 ? 1 : 0;
+      nestedWideHits += residual >= q.p05 && residual <= q.p95 ? 1 : 0;
+      nestedN++;
+    }
+  }
+  const datedValue = valueCompRows
+    .map((r, i) => ({ i, age: ageDays(snapshot.as_of, r.p.listed_at) }))
+    .filter((x): x is { i: number; age: number } => x.age !== null)
+    .sort((a, b) => b.age - a.age || valueCompRows[a.i]!.p.slug.localeCompare(valueCompRows[b.i]!.p.slug))
+    .map((x) => x.i);
+  let walkCentralHits = 0;
+  let walkWideHits = 0;
+  let walkN = 0;
+  if (datedValue.length >= 20) {
+    const cut = Math.floor(datedValue.length * 0.7);
+    const trainIdx = datedValue.slice(0, cut);
+    const testIdx = datedValue.slice(cut);
+    const trainRows = pick(valueCompRows, trainIdx);
+    const trainCaps = pick(valueCaps, trainIdx);
+    const columns = makeColumns(trainRows, new Set(valueSel.groups));
+    const fit = fitValueOn(trainRows, trainCaps, columns);
+    const trainResiduals = trainRows.map((r, j) => Math.log10(trainCaps[j]!) - dot(rowVec(r, columns), fit.beta));
+    const q = {
+      p05: quantile(trainResiduals, 0.05), p25: quantile(trainResiduals, 0.25),
+      p75: quantile(trainResiduals, 0.75), p95: quantile(trainResiduals, 0.95),
+    };
+    for (const i of testIdx) {
+      const residual = Math.log10(valueCaps[i]!) - dot(rowVec(valueCompRows[i]!, columns), fit.beta);
+      walkCentralHits += residual >= q.p25 && residual <= q.p75 ? 1 : 0;
+      walkWideHits += residual >= q.p05 && residual <= q.p95 ? 1 : 0;
+      walkN++;
+    }
+  }
+  const intervalValidation = {
+    method: 'curve and empirical residual quantiles refit inside each training split; held-out rows are then tested against that training-only band',
+    nestedCentralCoverage: round(nestedCentralHits / Math.max(1, nestedN), 4),
+    nestedWideCoverage: round(nestedWideHits / Math.max(1, nestedN), 4),
+    nestedRows: nestedN,
+    walkforwardCentralCoverage: walkN ? round(walkCentralHits / walkN, 4) : null,
+    walkforwardWideCoverage: walkN ? round(walkWideHits / walkN, 4) : null,
+    walkforwardRows: walkN,
+  };
 
   const prelim = rankedBase.map((r) => {
     const rawLog = dot(valueXFor(r), valueFit.beta);
@@ -1089,6 +1159,12 @@ export function buildRadar(snapshot: Snapshot) {
       droppedLowRatioComps: droppedComps.length,
       cleanComps: valueCompRows.length,
       metrics: valueSel.finalMetrics,
+      untrimmedSensitivity: {
+        rows: byRatio.length,
+        groups: untrimmedValueSel.groups,
+        tenfold: round(untrimmedValueSel.finalMetrics.tenfold, 5),
+        walkforward: round(untrimmedValueSel.finalMetrics.walkforward, 5),
+      },
       table: valueSel.table,
       capCeiling,
       heldout: {
@@ -1100,6 +1176,7 @@ export function buildRadar(snapshot: Snapshot) {
       residualQuantiles: { p05: rq.p05, p25: rq.p25, p75: rq.p75, p95: rq.p95 },
       centralCoverage: centralHits / residuals.length,
       wideCoverage: wideHits / residuals.length,
+      intervalValidation,
       coefficients: coefficients(valueSel.columns, valueFit.beta),
     },
     odds: {

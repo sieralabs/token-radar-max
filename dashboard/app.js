@@ -199,12 +199,13 @@ const scenarioCounts = () => {
 function renderCards() {
   const ev = R.evidence;
   const fc = R.farmCounts;
+  const iv = ev.value.intervalValidation;
   const cards = [
     ['Coverage', `${R.accounting.rankedWatchlist}/${R.accounting.watchlistTotal ?? R.accounting.rankedWatchlist}`, `watchlist rows ranked; ${R.accounting.ranked} total pre-token rows`],
     ['Clean comparables', `${ev.value.cleanComps}`, `${ev.value.rawPositiveComps} positive-cap economies, ${ev.value.droppedLowRatioComps} low cap/TVL quintile dropped`],
     ['Value validation', fmt.mult(ev.value.metrics.walkforward), `walk-forward median miss · LOO ${fmt.mult(ev.value.heldout.medianMissX)} · flat ${fmt.mult(ev.value.table[0]?.walkforward ?? NaN)}`],
     ['Odds validation', ev.odds.metrics.tenfoldBrier.toFixed(3), `Brier 10-fold · walk ${ev.odds.metrics.walkBrier.toFixed(3)} vs base ${ev.odds.table[0]?.tenfoldBrier.toFixed(3)} · AUC ${ev.odds.metrics.tenfoldAuc.toFixed(3)}`],
-    ['Range honesty', fmt.pct(ev.value.centralCoverage, 0), `central-band empirical coverage · ${fmt.pct(ev.value.wideCoverage, 0)} wide`],
+    ['Range honesty', `${fmt.pct(iv.nestedCentralCoverage, 0)}/${fmt.pct(iv.nestedWideCoverage, 0)}`, `held-out central/wide · WF ${fmt.pct(iv.walkforwardCentralCoverage, 0)}/${fmt.pct(iv.walkforwardWideCoverage, 0)}`],
     ['Rank uncertainty', `${ev.bootstrap.count} refits`, 'paired value + odds bootstrap makes every rank range'],
     ['Farm verdicts', `${fc.farm} farm`, `${fc.marginal} marginal · ${fc.skip} skip after fees and time`],
   ];
@@ -332,6 +333,9 @@ function renderValidation() {
     o.table.map((t) => [fmt.fixed(t.tenfoldBrier, 3), fmt.fixed(t.tenfoldAuc, 3), fmt.fixed(t.walkBrier, 3)]),
     o.table,
   );
+  const iv = v.intervalValidation;
+  const us = v.untrimmedSensitivity;
+  $('#valuePanel .note').innerHTML += ` <b>Interval validation:</b> curve and empirical residual quantiles are refit inside each training split, then held-out rows are tested against that training-only band: ${fmt.pct(iv.nestedCentralCoverage, 0)} central / ${fmt.pct(iv.nestedWideCoverage, 0)} wide across ${iv.nestedRows} nested rows; the smaller time-ordered test is ${fmt.pct(iv.walkforwardCentralCoverage, 0)} / ${fmt.pct(iv.walkforwardWideCoverage, 0)} across ${iv.walkforwardRows} newer comps. The raw ${fmt.pct(v.centralCoverage, 0)} / ${fmt.pct(v.wideCoverage, 0)} construction print is not used as evidence. <b>Untrimmed sensitivity:</b> the same tournament on all ${us.rows} positive-cap economies validates at ${fmt.mult(us.tenfold)} / ${fmt.mult(us.walkforward)}, so the documented low-ratio exclusion is not hidden.`;
   const chainEffects = Object.entries(o.coefficients)
     .filter(([name]) => name.startsWith('chain:'))
     .sort((a, b) => a[0].localeCompare(b[0]))
@@ -360,6 +364,7 @@ function validationSummaryHtml() {
     ['value final', `${fmt.mult(v.metrics.tenfold)} 10-fold`, `${fmt.mult(v.metrics.walkforward)} WF · LOO ${fmt.mult(v.heldout.medianMissX)}`],
     ['odds final', `${fmt.fixed(o.metrics.tenfoldBrier, 3)} Brier`, `${fmt.fixed(o.metrics.walkBrier, 3)} WF · AUC ${fmt.fixed(o.metrics.tenfoldAuc, 3)}`],
     ['placebo audit', `${o.seedNoise.placeboMeanAdvantage >= 0 ? '+' : ''}${fmt.fixed(o.seedNoise.placeboMeanAdvantage, 4)} edge`, `${o.seedNoise.seeds} seeds · no mechanism`],
+    ['value intervals', `${fmt.pct(v.intervalValidation.nestedCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.nestedWideCoverage, 0)} nested`, `WF ${fmt.pct(v.intervalValidation.walkforwardCentralCoverage, 0)}/${fmt.pct(v.intervalValidation.walkforwardWideCoverage, 0)} · n=${v.intervalValidation.walkforwardRows}`],
   ].map((r) => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join('');
   return `<table class="validation-summary"><thead><tr><th>validation snapshot</th><th class="num">primary</th><th class="num">held-out / audit</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
 }
